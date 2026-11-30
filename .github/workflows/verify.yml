@@ -27,12 +27,18 @@ jobs:
       - name: Compile, conservation tests and test JAR
         id: build
         run: gradle --no-daemon build
+      - name: Reuse completed runtime evidence when only settings rendering changed
+        id: baseline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/reuse_verified_runtime.py
       - name: Hosted display tools
         id: display
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
       - name: Actual client against dedicated server without Inventory Flow
+        if: steps.baseline.outputs.reuse != 'true'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
@@ -61,9 +67,35 @@ jobs:
           set -e
           if [ "$client_status" -ne 0 ]; then tail -100 evidence/client-launch.log; exit "$client_status"; fi
           python3 scripts/check_evidence.py evidence --jar build/libs/inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar
+      - name: Actual settings visual check with original runtime evidence retained
+        if: steps.baseline.outputs.reuse == 'true'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          mkdir -p evidence run-ci
+          python3 - <<'PY'
+          from pathlib import Path
+          Path('run-ci/options.txt').write_text(
+              'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n'
+              'renderDistance:3\nsimulationDistance:5\nmaxFps:30\nenableVsync:false\n'
+              'guiScale:2\nsoundCategory_master:0.0\n', encoding='utf-8')
+          PY
+          set +e
+          timeout 300s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon runClient -PciSmoke=true -PsettingsVisualOnly=true > evidence/settings-visual-launch.log 2>&1
+          visual_status=$?
+          set -e
+          if [ "$visual_status" -ne 0 ]; then tail -100 evidence/settings-visual-launch.log; exit "$visual_status"; fi
+          python3 - <<'PY'
+          import json
+          result=json.load(open('evidence/settings-visual/settings-visual-results.json'))
+          assert result['passed'] is True, result
+          assert result['scenario']=='settings-visual-only', result
+          print('Separate settings visual scenario passed; gameplay evidence remains labeled with its original run.')
+          PY
       - name: Prepare exact optional-mod fixtures
         id: fixtures
-        if: always() && steps.build.conclusion == 'success' && steps.display.conclusion == 'success'
+        if: always() && steps.build.conclusion == 'success' && steps.display.conclusion == 'success' && steps.baseline.outputs.reuse != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -93,8 +125,11 @@ jobs:
         run: |
           mkdir -p evidence
           python3 - <<'PY'
-          import hashlib,json,os,pathlib,zipfile
+          import hashlib,json,os,pathlib,shutil,zipfile
           output=pathlib.Path('evidence')
+          (output/'docs').mkdir(exist_ok=True)
+          for source in [pathlib.Path('README.md'),*pathlib.Path('docs').glob('*.md')]:
+              shutil.copyfile(source,output/'docs'/source.name)
           jars=[]
           for path in pathlib.Path('build/libs').glob('*.jar'):
               with zipfile.ZipFile(path) as jar:
@@ -111,6 +146,10 @@ jobs:
                       'java':'21','minecraft':'1.21.1','neoforge':'21.1.249','jars':jars,
                       'screenshots':'Original Minecraft framebuffer captures from the hosted development client; same production class bytes as this JAR plus an excluded test driver.',
                       'scope':'Synthetic CI world and account only. No full Unyielding pack parity or live/TEST installation.'}
+          reuse=output/'reuse-provenance.json'
+          if reuse.exists() and json.loads(reuse.read_text()).get('reused') is True:
+              provenance['screenshots']='New settings-only captures use this JAR production class bytes plus the excluded driver. Reused gameplay captures retain their original run, commit and JAR. All non-settings JAR entries were compared byte-for-byte; see reuse-provenance.json.'
+              provenance['scope']='New settings visual scenario only; completed gameplay evidence is retained under its original run and scope. No full-pack parity or live/TEST installation.'
           (output/'build-provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
           (output/'SHA256SUMS.txt').write_text(''.join(j['sha256']+'  '+j['file']+'\n' for j in jars))
           PY

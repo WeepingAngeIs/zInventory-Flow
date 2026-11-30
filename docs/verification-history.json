@@ -19,5 +19,14 @@
     "artifact": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46522168797/artifacts/15427873294",
     "artifact_sha256": "6e378eb2d73ff321e2d2a26dce0b2dbb18c797e5d5f4d3140dcc13bfcafe59cf",
     "jar_sha256": "2ecdb5473a2af00042faeb8f138fbb64cc5424b2b99caf224a3d84e3943124c3"
+  },
+  {
+    "run": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46524399019",
+    "commit": "4c2311789c306a6e1a8dff50a1f53d99d3253681",
+    "result": "23 headless checks, 47 dedicated-client scenario stages, 29 optional-screen stages and 5 overlay assertions passed. Manual image review found blurred settings text; settings images are superseded by the rendering follow-up.",
+    "screenshots": "22 original in-game captures, including the earlier settings defect. Gameplay evidence is retained under this exact run and scope.",
+    "artifact": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46524399019/artifacts/15430185242",
+    "artifact_sha256": "1a6291f62b07b09f3afc8981f439736e55892cd34e87719515681614e9e0f504",
+    "jar_sha256": "d864f5bd7edf608a9cad5865b026652ed327aa5cca4f71889b14523e4fb75a0e"
   }
 ]

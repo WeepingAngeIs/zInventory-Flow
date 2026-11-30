@@ -15,6 +15,7 @@ neoForge {
             gameDirectory = project.file('run-ci')
             programArguments.addAll('--username', 'InventoryFlowCI', '--width', '1280', '--height', '720')
             systemProperty 'inventoryflow.ci', providers.gradleProperty('ciSmoke').getOrElse('false')
+            systemProperty 'inventoryflow.ci.settingsOnly', providers.gradleProperty('settingsVisualOnly').getOrElse('false')
             systemProperty 'inventoryflow.ci.commit', providers.environmentVariable('GITHUB_SHA').getOrElse('unknown')
             systemProperty 'inventoryflow.ci.run', providers.environmentVariable('GITHUB_RUN_ID').getOrElse('unknown')
         }

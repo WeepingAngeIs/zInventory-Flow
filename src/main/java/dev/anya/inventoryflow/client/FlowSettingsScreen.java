@@ -120,9 +120,15 @@ public final class FlowSettingsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Screen.render invokes this before widgets. This opaque page needs no background blur.
         g.fill(0, 0, width, height, 0xFF111525);
         g.fill(left - 5, 25, left + panelWidth + 5, height - 33, 0xFF1C2238);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 10, 0xFFE6DCFF);
         if (page == Page.CONTROLS) {
             drawLine(g, "Sort key: " + FlowKeys.SORT.getTranslatedKeyMessage().getString(), 155, 0xFFE8E8F3);
@@ -141,7 +147,6 @@ public final class FlowSettingsScreen extends Screen {
             renderExamples(g);
         }
         g.drawCenteredString(font, font.plainSubstrByWidth(status, panelWidth), width / 2, height - 40, 0xFFABB9D5);
-        super.render(g, mouseX, mouseY, partialTick);
     }
 
     private void renderExamples(GuiGraphics g) {

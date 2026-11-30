@@ -39,4 +39,6 @@ The excluded CI driver creates synthetic fixture items through authorized test-s
 
 The workflow and compatibility matrix determine what has actually passed; this README does not turn authored tests into passed tests. See [compatibility and limitations](docs/COMPATIBILITY.md), [inspected pack defaults](docs/UNYIELDING_AUDIT.md) and [cutover/rollback instructions](docs/CUTOVER.md).
 
+When a follow-up changes only the reviewed settings rendering, the hosted workflow may reuse the completed runtime artifact after comparing every JAR entry outside `FlowSettingsScreen*.class` byte-for-byte. Reused captures and assertions keep their original run, commit and JAR identity. A new settings-only launch is explicitly labeled as having no world, server or gameplay tests. `evidence/index.html` and `evidence/evidence-index.json` consolidate the batch without relabeling earlier evidence.
+
 No live or TEST installation, pack edit, default-branch merge, release or publication is performed by this branch.

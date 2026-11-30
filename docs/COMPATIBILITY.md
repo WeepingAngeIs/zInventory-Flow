@@ -27,6 +27,10 @@ The four old mods must be absent in the isolated acceptance fixture. Inventory F
 
 Headless unit checks have logs/results and **no screenshot**. A settings/demo capture is not evidence for a network or full-pack test. The consolidated artifact retains original captures and explicit scopes.
 
+The focused overlay fixture loads the exact recorded EMI and JEI versions with JEI's embedded MezzConfig 0.5.6 and fresh overlay settings. The uploaded profile log also records external MezzConfig 0.6.3 and Reliable EMI 4.7.12; those broader interactions are not established by this fixture. The observed JEI ingredient overlay is EMI's JEMI bridge, so this is not a separate native-JEI-only acceptance test.
+
+The published Unyielding 1.0.15 archive is accessible and reconstructible in principle from its 391 pinned CurseForge entries plus overrides. It contains no complete installed mod directory or current root `options.txt`. The customized profile log includes additional candidate mods, and its complete current byte inventory and server/UI state were not exported. A reconstructed published-pack A/B run and current customized-profile parity are distinct remaining gates; neither is claimed here.
+
 ## Safe interruption behavior
 
 An unexpected change cancels remaining clicks. The client never guesses a rollback destination or fabricates a recovery stack. A temporary stack may remain on the real server cursor; place it manually or close the menu for vanilla return. A competing mouse click cancels and is consumed once, preventing an outside click from accidentally dropping that cursor. Inspect the result before clicking again.

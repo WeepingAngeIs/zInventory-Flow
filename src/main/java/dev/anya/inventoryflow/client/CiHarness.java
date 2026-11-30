@@ -66,7 +66,9 @@ import java.util.function.BooleanSupplier;
 public final class CiHarness {
     private static final Minecraft MC = Minecraft.getInstance();
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path OUTPUT = Path.of(System.getProperty("inventoryflow.ci.output", "../evidence")).toAbsolutePath();
+    private static final boolean SETTINGS_ONLY = Boolean.getBoolean("inventoryflow.ci.settingsOnly");
+    private static final Path EVIDENCE_ROOT = Path.of(System.getProperty("inventoryflow.ci.output", "../evidence")).toAbsolutePath();
+    private static final Path OUTPUT = SETTINGS_ONLY ? EVIDENCE_ROOT.resolve("settings-visual") : EVIDENCE_ROOT;
     private static final Deque<Stage> STAGES = new ArrayDeque<>();
     private static final List<Map<String, Object>> CHECKS = new ArrayList<>();
     private static final Map<String, Object> SNAPSHOTS = new LinkedHashMap<>();
@@ -137,6 +139,18 @@ public final class CiHarness {
     private static void initialize() {
         step("title-ready", () -> {}, CiHarness::titleReady,
                 () -> {}, 10, 2400);
+        if (SETTINGS_ONLY) {
+            step("settings-only-no-world", () -> {
+                MC.options.pauseOnLostFocus = false;
+                focusWindow();
+            }, () -> MC.screen instanceof TitleScreen && MC.getOverlay() == null, CiHarness::requireNoWorld, 10, 200);
+            settingsStages();
+            step("settings-only-scope-confirmed", () -> {}, () -> true, () -> {
+                requireNoWorld();
+                require(SNAPSHOTS.isEmpty(), "Settings-only run must not create inventory evidence");
+            }, 10, 100);
+            return;
+        }
         step("join-unmodified-dedicated-server", () -> {
             MC.options.pauseOnLostFocus = false;
             focusWindow();
@@ -492,6 +506,13 @@ public final class CiHarness {
             require(FlowKeys.SORT.matchesMouse(GLFW.GLFW_MOUSE_BUTTON_MIDDLE), "Restored middle-click binding did not match");
         }, 5, 100);
 
+        settingsStages();
+        // Give the separate server-console observer time to commit its final snapshots.
+        step("evidence-settled", () -> {}, () -> true, () -> {}, 30, 100);
+    }
+
+    /** Shared real-screen layout checks; the visual-only path never registers gameplay stages. */
+    private static void settingsStages() {
         step("settings-normal-layout", () -> {
             GLFW.glfwSetWindowSize(MC.getWindow().getWindow(), 960, 640);
             MC.options.guiScale().set(2);
@@ -518,11 +539,16 @@ public final class CiHarness {
         step("settings-examples-layout", () -> {}, () -> true, () -> {
             checkWidgetBounds();
             screenshot("settings-examples-320x240.png");
-            require(divergenceObserved, "Divergence scenario was not observed");
-            require(Files.exists(OUTPUT.resolve("server-provenance.json")), "Missing separate server provenance");
+            if (!SETTINGS_ONLY) {
+                require(divergenceObserved, "Divergence scenario was not observed");
+                require(Files.exists(OUTPUT.resolve("server-provenance.json")), "Missing separate server provenance");
+            }
         }, 10, 200);
-        // Give the separate server-console observer time to commit its final snapshots.
-        step("evidence-settled", () -> {}, () -> true, () -> {}, 30, 100);
+    }
+
+    private static void requireNoWorld() {
+        require(MC.player == null && MC.level == null && MC.getConnection() == null && MC.getSingleplayerServer() == null,
+                "Settings-only verification must not open a player session, world or server connection");
     }
 
     private static void step(String name, Runnable enter, BooleanSupplier ready, Runnable verify, int settle, int timeout) {
@@ -729,39 +755,61 @@ public final class CiHarness {
         if (finished) return;
         finished = true;
         try {
-            if ("true".equals(System.getenv("GITHUB_ACTIONS"))) {
+            if (!SETTINGS_ONLY && "true".equals(System.getenv("GITHUB_ACTIONS"))) {
                 try { physicalKey("w", false); } catch (Throwable ignored) { /* Best-effort CI input cleanup. */ }
             }
             MovementController.releaseAll();
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("passed", success);
-            result.put("scenario", "vanilla-dedicated-client-only");
+            result.put("scenario", SETTINGS_ONLY ? "settings-visual-only" : "vanilla-dedicated-client-only");
             result.put("commit", System.getenv().getOrDefault("GITHUB_SHA", "unknown"));
+            String repository = System.getenv().getOrDefault("GITHUB_REPOSITORY", "unknown");
+            String runId = System.getenv().getOrDefault("GITHUB_RUN_ID", "unknown");
+            result.put("github_actions", Map.of("repository", repository, "run_id", runId,
+                    "run_attempt", System.getenv().getOrDefault("GITHUB_RUN_ATTEMPT", "unknown"),
+                    "run_url", System.getenv().getOrDefault("GITHUB_SERVER_URL", "https://github.com")
+                            + "/" + repository + "/actions/runs/" + runId,
+                    "commit", System.getenv().getOrDefault("GITHUB_SHA", "unknown")));
             result.put("minecraft", "1.21.1");
             result.put("neoforge", "21.1.249");
             result.put("full_pack_tested", false);
             result.put("loaded_client_mods", ModList.get().getMods().stream()
                     .map(mod -> Map.of("id", mod.getModId(), "version", mod.getVersion().toString())).toList());
-            result.put("gesture_dispatch", "Programmatic production FlowRuntime calls and a real NeoForge middle-click event");
-            result.put("movement_input", "Real X11 keyboard events in a disposable hosted display");
-            result.put("server", "Separate official vanilla server, no Inventory Flow, 100ms minimum stream delay per direction");
+            if (SETTINGS_ONLY) {
+                result.put("ui_interaction", "Programmatic clicks in the actual FlowSettingsScreen and original render-target captures");
+                result.put("gameplay_tests_performed", false);
+                result.put("server_test_performed", false);
+                result.put("physical_movement_test_performed", false);
+                result.put("server", "None; no world or server connection opened in this run");
+                result.put("artifact_directory", "settings-visual");
+            } else {
+                result.put("gesture_dispatch", "Programmatic production FlowRuntime calls and a real NeoForge middle-click event");
+                result.put("movement_input", "Real X11 keyboard events in a disposable hosted display");
+                result.put("server", "Separate official vanilla server, no Inventory Flow, 100ms minimum stream delay per direction");
+            }
             result.put("checks", CHECKS);
             result.put("snapshots", SNAPSHOTS);
             if (divergenceStopStatus != null) result.put("divergence_stop_status", divergenceStopStatus);
             result.put("screenshots", SCREENSHOTS);
             result.put("screenshot_metadata", SCREENSHOT_METADATA);
             result.put("bootstrap_events", BOOTSTRAP_EVENTS);
-            result.put("limitations", List.of("No actual full Unyielding pack loaded in this fixture",
-                    "Accessories and Anya Storage real screens require a separately scoped fixture",
-                    "Programmatic item gestures do not establish physical mouse ergonomics parity",
-                    "Synthetic server-created inventory only; no player world or instance was used"));
+            result.put("limitations", SETTINGS_ONLY
+                    ? List.of("This run verifies only settings layout and original screenshots",
+                            "No inventory, gameplay, physical movement or server tests were repeated",
+                            "Earlier runtime evidence retains its original run and commit provenance",
+                            "This settings-only run does not establish full-pack parity")
+                    : List.of("No actual full Unyielding pack loaded in this fixture",
+                            "Accessories and Anya Storage real screens require a separately scoped fixture",
+                            "Programmatic item gestures do not establish physical mouse ergonomics parity",
+                            "Synthetic server-created inventory only; no player world or instance was used"));
             if (error != null) {
                 result.put("error", error.toString());
                 result.put("phase", STAGES.isEmpty() ? "complete" : STAGES.peekFirst().name());
                 try { screenshot("failure.png"); } catch (Throwable ignored) { }
             }
             Files.createDirectories(OUTPUT);
-            Files.writeString(OUTPUT.resolve("client-results.json"), JSON.toJson(result) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(OUTPUT.resolve(SETTINGS_ONLY ? "settings-visual-results.json" : "client-results.json"),
+                    JSON.toJson(result) + "\n", StandardCharsets.UTF_8);
         } catch (Throwable reportingFailure) {
             reportingFailure.printStackTrace();
         } finally {
