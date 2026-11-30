@@ -1,0 +1,23 @@
+[
+  {
+    "run": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46520871779",
+    "commit": "60a78062752f229f99ec36e20a749bb1cb10f776",
+    "result": "Compilation failed: protected ToggleKeyMapping.reset access; corrected with a mixin invoker",
+    "screenshots": "None: client did not launch"
+  },
+  {
+    "run": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46521581999",
+    "commit": "952a9266209d7da0e365f8ba4b9f6b70aa0201d8",
+    "result": "Production code compiled; test compilation needed the Minecraft classpath; corrected",
+    "screenshots": "None: client did not launch"
+  },
+  {
+    "run": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46522168797",
+    "commit": "adfed6b87eb8821d61633c7f7b84df6c9647ea98",
+    "result": "Build and 23 headless JUnit checks passed; core client stopped at onboarding, optional client input driver stopped at Java headless mode",
+    "screenshots": "evidence/failure.png: original first-launch onboarding failure capture only; no passed gameplay claim",
+    "artifact": "https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46522168797/artifacts/15427873294",
+    "artifact_sha256": "6e378eb2d73ff321e2d2a26dce0b2dbb18c797e5d5f4d3140dcc13bfcafe59cf",
+    "jar_sha256": "2ecdb5473a2af00042faeb8f138fbb64cc5424b2b99caf224a3d84e3943124c3"
+  }
+]

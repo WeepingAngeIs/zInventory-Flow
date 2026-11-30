@@ -37,8 +37,6 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 
-import java.awt.Robot;
-import java.awt.event.KeyEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -67,7 +65,6 @@ public final class CompatCiHarness {
     private static final List<Map<String, Object>> CHECKS = new ArrayList<>();
     private static final Map<String, String> VERSIONS = new LinkedHashMap<>();
     private static Path evidence;
-    private static Robot robot;
     private static UUID playerId;
     private static BlockPos storagePos;
     private static CompletableFuture<?> serverWork;
@@ -78,6 +75,7 @@ public final class CompatCiHarness {
     private static int ticks, stepTick, index;
     private static long started;
     private static boolean initialized, creating, planned, entered, finished, holdingW;
+    private static boolean inputReady, customScreensPassed, overlayStarted;
     private static boolean expectedCrafting;
     private static int firstStorageSlot;
     private static double startX, startZ;
@@ -118,7 +116,20 @@ public final class CompatCiHarness {
                 plan(mc);
                 planned = true;
             }
-            if (index == STEPS.size()) { finish(mc, null); return; }
+            if (index == STEPS.size()) {
+                // Overlay sorting intentionally reorders inventory. Preserve the strict
+                // custom-screen equality result before beginning that separate scenario.
+                customScreensPassed = true;
+                if (ModList.get().isLoaded("emi") || ModList.get().isLoaded("jei")) {
+                    if (!overlayStarted) {
+                        overlayStarted = true;
+                        OverlayCiProbe.start(evidence);
+                    }
+                    if (!OverlayCiProbe.tick()) return;
+                }
+                finish(mc, null);
+                return;
+            }
             Step step = STEPS.get(index);
             if (!entered) {
                 entered = true; stepTick = ticks;
@@ -157,8 +168,8 @@ public final class CompatCiHarness {
         exactVersion("anyastorage", "0.3.0-beta.9-camera");
         exactVersion("minecraft", "1.21.1");
         exactVersion("neoforge", "21.1.249");
-        robot = new Robot();
-        robot.setAutoDelay(0);
+        CiX11Input.focus();
+        inputReady = true;
         NeoForge.EVENT_BUS.addListener(CompatCiHarness::renderLabel);
         FlowConfig.get().dragEnabled = FlowConfig.get().scrollEnabled = FlowConfig.get().sortEnabled = true;
         FlowConfig.get().movementEnabled = true; // In-memory CI preference; not saved to any user profile.
@@ -336,13 +347,13 @@ public final class CompatCiHarness {
             Minecraft mc = Minecraft.getInstance();
             require(mc.isWindowActive(), "Hosted game window is not focused");
             startX = mc.player.getX(); startZ = mc.player.getZ();
-            robot.keyPress(KeyEvent.VK_W); holdingW = true;
+            CiX11Input.press(GLFW.GLFW_KEY_W); holdingW = true;
         }, () -> {
             if (!elapsed(12)) return false;
             Minecraft mc = Minecraft.getInstance();
             require(InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_W), "Hosted physical W was not held");
             assertNoMovement(mc);
-            robot.keyRelease(KeyEvent.VK_W); holdingW = false;
+            CiX11Input.release(GLFW.GLFW_KEY_W); holdingW = false;
             return true;
         });
         step(label + "-released", () -> {}, () -> elapsed(6));
@@ -472,7 +483,7 @@ public final class CompatCiHarness {
     }
 
     private static void renderLabel(ScreenEvent.Render.Post event) {
-        if (finished || !initialized) return;
+        if (finished || !initialized || overlayStarted) return;
         var mc = Minecraft.getInstance();
         String label = "Hosted compatibility probe: native screen / Inventory Flow safe fallback";
         event.getGuiGraphics().fill(0, 0, event.getScreen().width, 13, 0xE0181525);
@@ -489,14 +500,20 @@ public final class CompatCiHarness {
     private static void finish(Minecraft mc, Throwable failure) {
         if (finished) return;
         finished = true;
+        String inputCleanupFailure = null;
         try {
-            if (robot != null) robot.keyRelease(KeyEvent.VK_W);
+            if (inputReady) CiX11Input.releaseAll();
+        } catch (Throwable cleanupFailure) {
+            inputCleanupFailure = cleanupFailure.toString();
+        }
+        try {
             holdingW = false;
             MovementController.releaseAll();
             if (evidence != null) {
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("status", failure == null ? "passed_safe_fallback" : "failed");
                 result.put("scope", "Actual optional screens; safe refusal and named native controls only");
+                result.put("custom_screen_fallback_status", customScreensPassed ? "passed" : "failed");
                 result.put("full_pack_parity", false);
                 result.put("ready_to_remove_old_mods", false);
                 result.put("server", "Disposable integrated NeoForge server with exact Accessories/owo/Anya Storage");
@@ -513,16 +530,25 @@ public final class CompatCiHarness {
                     Files.writeString(evidence.resolve("compat-server-stacks.json"), JSON.toJson(snapshots) + "\n");
                     result.put("server_item_evidence", "compat-server-stacks.json");
                 }
-                result.put("input_method", "Real server-opened screens; NeoForge/native screen mouse dispatch; physical hosted W via AWT Robot");
+                result.put("input_method", "Real server-opened screens; NeoForge/native screen mouse dispatch; physical hosted W via xdotool XTEST");
+                if (inputCleanupFailure != null) result.put("input_cleanup_error", inputCleanupFailure);
+                result.put("overlay_probe", overlayStarted ? OverlayCiProbe.summary()
+                        : Map.of("status", "not_run", "scope", "Separate focused EMI/JEI scenario"));
                 result.put("limitations", List.of("No Inventory Flow transfers or sorting are supported on these custom screens",
-                        "No full Unyielding instance, Accessories Compatibility Layer, EMI or JEI is loaded in this fixture",
+                        "No full Unyielding instance or Accessories Compatibility Layer is loaded; overlay evidence is reported separately",
                         "Storage physical cube, search, favorites, wheel and drawer are exercised; tablet and other proprietary views are unverified",
                         "Artifact version matches the uploaded profile log; installed-file hash was not supplied"));
                 result.put("commit", System.getProperty("inventoryflow.ci.commit", "unknown"));
                 if (failure != null) {
                     result.put("error", failure.toString());
-                    result.put("failed_stage", index < STEPS.size() ? STEPS.get(index).name() : "startup");
+                    result.put("failed_stage", overlayStarted ? "overlay-probe" : index < STEPS.size() ? STEPS.get(index).name() : "startup");
                     result.put("screen", screenName(mc));
+                    try {
+                        screenshot("failure-observed-frame");
+                        result.put("failure_screenshot", "compat-screenshots/failure-observed-frame.png");
+                    } catch (Throwable captureFailure) {
+                        result.put("failure_screenshot_error", captureFailure.toString());
+                    }
                     failure.printStackTrace();
                 }
                 Files.writeString(evidence.resolve("compat-result.json"), JSON.toJson(result) + "\n");

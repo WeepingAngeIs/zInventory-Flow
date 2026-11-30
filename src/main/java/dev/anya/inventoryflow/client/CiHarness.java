@@ -10,12 +10,16 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -26,6 +30,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -66,6 +71,8 @@ public final class CiHarness {
     private static final List<Map<String, Object>> CHECKS = new ArrayList<>();
     private static final Map<String, Object> SNAPSHOTS = new LinkedHashMap<>();
     private static final List<String> SCREENSHOTS = new ArrayList<>();
+    private static final Map<String, Object> SCREENSHOT_METADATA = new LinkedHashMap<>();
+    private static final List<Map<String, Object>> BOOTSTRAP_EVENTS = new ArrayList<>();
     private static boolean initialized;
     private static boolean finished;
     private static boolean entered;
@@ -73,6 +80,7 @@ public final class CiHarness {
     private static int stageTicks;
     private static List<ItemStack> baseline;
     private static List<ItemStack> heldBaseline;
+    private static List<ItemStack> anvilBaseline;
     private static Slot heldSource;
     private static Slot gatherSource;
     private static int heldCount;
@@ -106,6 +114,11 @@ public final class CiHarness {
                 writeProgress(stage.name());
             }
             stageTicks++;
+            if (stageTicks % 200 == 0) writeProgress(stage.name());
+            if (MC.screen instanceof DisconnectedScreen && !stage.name().equals("title-ready")) {
+                throw new IllegalStateException("Dedicated fixture disconnected during " + stage.name() + ": "
+                        + MC.screen.getNarrationMessage().getString());
+            }
             if (stageTicks > stage.timeoutTicks()) {
                 throw new IllegalStateException("Timed out in " + stage.name() + "; runtime: " + runtime().executor().lastStatus());
             }
@@ -122,7 +135,7 @@ public final class CiHarness {
     }
 
     private static void initialize() {
-        step("title-ready", () -> {}, () -> MC.screen instanceof TitleScreen && MC.getOverlay() == null,
+        step("title-ready", () -> {}, CiHarness::titleReady,
                 () -> {}, 10, 2400);
         step("join-unmodified-dedicated-server", () -> {
             MC.options.pauseOnLostFocus = false;
@@ -340,6 +353,7 @@ public final class CiHarness {
             require(!runtime().scrollAt(unknown, slot, 1), "Unknown wheel must be declined");
             require(!runtime().beginDrag(unknown, slot, 0, false), "Unknown drag must be declined");
             require(!runtime().executor().isBusy(), "Unknown screen unexpectedly started an action");
+            screenshot("unknown-container-disabled.png");
         }, 10, 300);
 
         step("screen-change-cancellation-start", () -> {
@@ -371,6 +385,7 @@ public final class CiHarness {
             require(horizontalDistance(position, MC.player.position()) > 0.4, "Physical W must move player with inventory open");
             require(!MC.options.keyAttack.isDown() && !MC.options.keyUse.isDown() && !MC.options.keyDrop.isDown(),
                     "Inventory movement must suppress attack/use/drop");
+            screenshot("physical-inventory-movement.png");
         }, 30, 200);
         step("chat-typing-suppresses-movement", () -> MC.setScreen(new ChatScreen("typing wasd should stay text")),
                 () -> true, () -> {
@@ -383,6 +398,45 @@ public final class CiHarness {
             screenshot("chat-typing-stopped.png");
             physicalKey("w", false);
         }, 20, 200);
+        step("server-created-anvil-fixture", () -> {
+            anvilBaseline = capture();
+            command("setblock 2 64 2 minecraft:anvil");
+        }, () -> MC.level.getBlockState(new BlockPos(2, 64, 2)).is(Blocks.ANVIL), () -> {}, 25, 500);
+        step("open-real-anvil-rename-screen", () -> {
+            MC.setScreen(null);
+            MC.gameMode.useItemOn(MC.player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(new Vec3(2.5, 64.5, 2.5), Direction.UP, new BlockPos(2, 64, 2), false));
+        }, () -> MC.screen instanceof AnvilScreen, () -> {
+            Slot source = mainSlot(Items.APPLE, -1);
+            // Ordinary manual-click equivalent: the server owns this stack and validates both
+            // clicks. Inventory Flow itself stays disabled on this unsupported workstation.
+            MC.gameMode.handleInventoryMouseClick(MC.player.containerMenu.containerId, source.index, 0, ClickType.PICKUP, MC.player);
+            MC.gameMode.handleInventoryMouseClick(MC.player.containerMenu.containerId, 0, 0, ClickType.PICKUP, MC.player);
+        }, 20, 500);
+        step("focus-real-anvil-name-field", () -> {},
+                () -> MC.screen instanceof AnvilScreen && !MC.player.containerMenu.getSlot(0).getItem().isEmpty(), () -> {
+                    EditBox field = renameField();
+                    require(field.active && field.visible, "Actual anvil rename field must be enabled for the server item");
+                    field.setValue("CI name ");
+                    MC.screen.mouseClicked(field.getX() + 8, field.getY() + 8, 0);
+                    require(field.isFocused(), "Actual anvil name field did not receive focus");
+                    position = MC.player.position();
+                    physicalKey("w", true);
+                }, 25, 500);
+        step("anvil-rename-typing-suppresses-movement", () -> {}, () -> true, () -> {
+            require(TextFocusGuard.blocks(MC.screen), "Actual focused anvil rename field must block movement");
+            require(!FlowConfig.get().movementEnabledFor(MC.screen), "Unsupported anvil movement must remain disabled");
+            require(renameField().getValue().contains("w"), "Physical W must arrive as text in the actual rename field");
+            require(!MC.player.input.up && MC.player.input.forwardImpulse == 0, "Rename typing leaked held movement");
+            require(horizontalDistance(position, MC.player.position()) < 0.08, "Player moved while renaming");
+            screenshot("anvil-rename-typing-stopped.png");
+            physicalKey("w", false);
+            MC.player.closeContainer(); // Never take the renamed output; vanilla returns its input.
+        }, 20, 300);
+        step("anvil-input-returned-unchanged", () -> {},
+                () -> MC.player.containerMenu == MC.player.inventoryMenu && MC.player.containerMenu.getCarried().isEmpty(),
+                () -> requireConserved(anvilBaseline, capture(), "Closing uncommitted rename must return original input components"),
+                25, 500);
         step("recipe-search-suppresses-movement", () -> {
             InventoryScreen inventory = new InventoryScreen(MC.player);
             MC.setScreen(inventory);
@@ -479,6 +533,29 @@ public final class CiHarness {
         return FlowRuntime.get();
     }
 
+    private static boolean titleReady() {
+        if (MC.getOverlay() != null) return false;
+        if (MC.screen instanceof AccessibilityOnboardingScreen) {
+            String label = Component.translatable("gui.continue").getString();
+            for (var child : MC.screen.children()) {
+                if (child instanceof Button button && button.active && button.visible
+                        && button.getMessage().getString().equals(label)) {
+                    BOOTSTRAP_EVENTS.add(Map.of("screen", MC.screen.getClass().getName(),
+                            "action", "Continue using vanilla onboarding button", "ticks", totalTicks));
+                    button.onPress();
+                    return false;
+                }
+            }
+        }
+        return MC.screen instanceof TitleScreen;
+    }
+
+    private static EditBox renameField() {
+        require(MC.screen instanceof AnvilScreen, "Expected the server-opened vanilla anvil screen");
+        for (var child : MC.screen.children()) if (child instanceof EditBox field) return field;
+        throw new IllegalStateException("Vanilla anvil did not expose its rename EditBox");
+    }
+
     private static boolean idle() {
         return !runtime().executor().isBusy();
     }
@@ -573,6 +650,10 @@ public final class CiHarness {
         try (NativeImage image = Screenshot.takeScreenshot(MC.getMainRenderTarget())) {
             image.writeToFile(OUTPUT.resolve(name));
             SCREENSHOTS.add(name);
+            SCREENSHOT_METADATA.put(name, Map.of("screen_class", MC.screen == null ? "none" : MC.screen.getClass().getName(),
+                    "gui_width", MC.getWindow().getGuiScaledWidth(), "gui_height", MC.getWindow().getGuiScaledHeight(),
+                    "pixel_width", image.getWidth(), "pixel_height", image.getHeight(),
+                    "window_active", MC.isWindowActive(), "capture", "Original Minecraft main render target; no image processing"));
         } catch (IOException error) {
             throw new IllegalStateException("Could not capture " + name, error);
         }
@@ -636,7 +717,11 @@ public final class CiHarness {
 
     private static void writeProgress(String phase) throws IOException {
         Files.writeString(OUTPUT.resolve("client-progress.json"), JSON.toJson(Map.of("phase", phase,
-                "ticks", totalTicks, "completed", CHECKS.size())) + "\n", StandardCharsets.UTF_8);
+                "ticks", totalTicks, "stage_ticks", stageTicks, "completed", CHECKS.size(),
+                "screen", MC.screen == null ? "none" : MC.screen.getClass().getName(),
+                "screen_title", MC.screen == null ? "none" : MC.screen.getTitle().getString(),
+                "window_active", MC.isWindowActive(), "overlay", MC.getOverlay() == null ? "none" : MC.getOverlay().getClass().getName()))
+                + "\n", StandardCharsets.UTF_8);
         System.out.println("[InventoryFlow CI] " + phase);
     }
 
@@ -664,6 +749,8 @@ public final class CiHarness {
             result.put("snapshots", SNAPSHOTS);
             if (divergenceStopStatus != null) result.put("divergence_stop_status", divergenceStopStatus);
             result.put("screenshots", SCREENSHOTS);
+            result.put("screenshot_metadata", SCREENSHOT_METADATA);
+            result.put("bootstrap_events", BOOTSTRAP_EVENTS);
             result.put("limitations", List.of("No actual full Unyielding pack loaded in this fixture",
                     "Accessories and Anya Storage real screens require a separately scoped fixture",
                     "Programmatic item gestures do not establish physical mouse ergonomics parity",

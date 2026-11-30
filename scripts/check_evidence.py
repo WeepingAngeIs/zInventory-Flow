@@ -30,6 +30,8 @@ REQUIRED_CHECKS = {
     "physical-inventory-movement-confirmed",
     "chat-typing-suppresses-movement",
     "chat-position-stays-still",
+    "anvil-rename-typing-suppresses-movement",
+    "anvil-input-returned-unchanged",
     "recipe-search-suppresses-movement",
     "custom-focused-text-control-denied",
     "focus-loss-confirmed",

@@ -38,6 +38,14 @@ jobs:
           ALSOFT_DRIVERS: 'null'
         run: |
           mkdir -p evidence
+          mkdir -p run-ci
+          python3 - <<'PY'
+          from pathlib import Path
+          Path('run-ci/options.txt').write_text(
+              'onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n'
+              'renderDistance:3\nsimulationDistance:5\nmaxFps:30\nenableVsync:false\n'
+              'guiScale:2\nsoundCategory_master:0.0\n', encoding='utf-8')
+          PY
           python3 scripts/hosted_server.py --directory ci-vanilla-server --evidence evidence > evidence/server-helper.log 2>&1 &
           server_helper=$!
           trap 'kill -TERM "$server_helper" 2>/dev/null || true; wait "$server_helper" || true' EXIT
@@ -58,8 +66,10 @@ jobs:
         if: always() && steps.build.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_compat_fixtures.py --directory run-compat --evidence evidence
-      - name: Actual Accessories and Anya Storage fallback screens
+        run: |
+          python3 scripts/prepare_compat_fixtures.py --directory run-compat --evidence evidence
+          python3 scripts/prepare_overlay_fixtures.py --directory run-compat --evidence evidence
+      - name: Actual Accessories, Anya Storage and EMI-JEI screens
         if: always() && steps.fixtures.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
@@ -74,6 +84,8 @@ jobs:
           import json
           result=json.load(open('evidence/compat-result.json'))
           assert result['status']=='passed_safe_fallback', result
+          overlay=json.load(open('evidence/overlay-result.json'))
+          assert overlay['status']=='passed', overlay
           print('Version-matching optional mod safe-fallback checks passed; see exact scope in compat-result.json.')
           PY
       - name: Package provenance and verify CI code exclusion
@@ -86,7 +98,7 @@ jobs:
           jars=[]
           for path in pathlib.Path('build/libs').glob('*.jar'):
               with zipfile.ZipFile(path) as jar:
-                  assert not any('CiHarness' in name for name in jar.namelist()), 'CI driver leaked into test JAR'
+                  assert not any(any(marker in name for marker in ('CiHarness','OverlayCiProbe','CiX11Input')) for name in jar.namelist()), 'CI driver leaked into test JAR'
                   assert not any(name.endswith(('.mp4','.mp3','.ogg')) for name in jar.namelist())
                   assert jar.testzip() is None
                   for name in jar.namelist():
@@ -102,6 +114,7 @@ jobs:
           (output/'build-provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
           (output/'SHA256SUMS.txt').write_text(''.join(j['sha256']+'  '+j['file']+'\n' for j in jars))
           PY
+          python3 scripts/index_evidence.py
       - name: Consolidated test evidence
         if: always()
         uses: actions/upload-artifact@v4

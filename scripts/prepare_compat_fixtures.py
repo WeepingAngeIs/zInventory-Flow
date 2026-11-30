@@ -189,7 +189,7 @@ def main() -> int:
         # This freshly-created CI runtime is not a user pack or installation.
         (directory / "options.txt").write_text(
             "onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n"
-            "renderDistance:2\nsimulationDistance:3\nmaxFps:30\nenableVsync:false\n"
+            "renderDistance:2\nsimulationDistance:5\nmaxFps:30\nenableVsync:false\n"
             "guiScale:2\nsoundCategory_master:0.0\n", encoding="utf-8")
         provenance["status"] = "prepared"
         write_json(evidence / "compat-fixture-provenance.json", provenance)
