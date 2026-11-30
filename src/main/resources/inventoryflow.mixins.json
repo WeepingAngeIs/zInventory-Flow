@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.anya.inventoryflow.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["ContainerScreenAccess", "ServerUpdatesMixin"],
+  "client": ["ContainerScreenAccess", "ServerUpdatesMixin", "ToggleKeyMappingAccess"],
   "injectors": {"defaultRequire": 1}
 }

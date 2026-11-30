@@ -2,6 +2,7 @@ package dev.anya.inventoryflow.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anya.inventoryflow.config.FlowConfig;
+import dev.anya.inventoryflow.mixin.ToggleKeyMappingAccess;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ToggleKeyMapping;
@@ -84,10 +85,11 @@ public final class MovementController {
         if (mc.options != null) {
             for (KeyMapping key : new KeyMapping[]{mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft,
                     mc.options.keyRight, mc.options.keyJump, mc.options.keyShift, mc.options.keySprint}) {
-                if (key instanceof ToggleKeyMapping toggle) toggle.reset();
+                if (key instanceof ToggleKeyMapping toggle) ((ToggleKeyMappingAccess) toggle).flow$reset();
                 else key.setDown(false);
                 while (key.consumeClick()) { /* Discard buffered movement on a screen boundary. */ }
             }
+            releaseGameplayActions(mc);
         }
         ownedInput = false;
         maintainedSneak = false;

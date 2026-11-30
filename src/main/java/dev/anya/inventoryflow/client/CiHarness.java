@@ -79,6 +79,7 @@ public final class CiHarness {
     private static Vec3 position;
     private static InputConstants.Key originalSortKey;
     private static boolean divergenceObserved;
+    private static String divergenceStopStatus;
 
     private CiHarness() {}
 
@@ -284,12 +285,41 @@ public final class CiHarness {
                     baseline = capture();
                 }, 10, 500);
 
+        step("outside-click-interrupts-confirmed-pickup", () -> {
+            // Gathering left the partial apple stack before its full sibling. Re-sort only the
+            // player region so there is a real, nontrivial plan to interrupt after one reply.
+            heldSource = mainSlot(Items.APPLE, 64);
+            require(runtime().sortAt(container(), mainSlot(Items.APPLE, 4)), "Outside-click fixture needs an active sort");
+        }, () -> !idle() && runtime().executor().completedClicks() > 0
+                && !MC.player.containerMenu.getCarried().isEmpty(), () -> {
+            requireConserved(baseline, capture(), "Confirmed pickup before competing outside click");
+            heldBaseline = capture();
+            ScreenEvent.MouseButtonPressed.Pre press = new ScreenEvent.MouseButtonPressed.Pre(container(), -10, -10, 0);
+            NeoForge.EVENT_BUS.post(press);
+            require(press.isCanceled(), "Busy outside click must be consumed before vanilla can drop the cursor");
+            require(idle() && runtime().executor().lastStatus().startsWith("Stopped:"),
+                    "Busy outside click must cancel remaining automation");
+            requireSame(heldBaseline, capture(), "Outside-click guard must not predict a drop or alter the cursor");
+            ScreenEvent.MouseButtonReleased.Pre release = new ScreenEvent.MouseButtonReleased.Pre(container(), -10, -10, 0);
+            NeoForge.EVENT_BUS.post(release);
+            require(release.isCanceled(), "The blocked press must also consume its matching release");
+        }, 2, 500);
+        step("outside-click-preserves-cursor-and-totals", () -> {}, CiHarness::idle, () -> {
+            // Waiting beyond the proxy round-trip also catches a mistakenly sent drop packet.
+            requireSame(heldBaseline, capture(), "Outside-click cancellation sent a late drop or other mutation");
+            requireConserved(baseline, capture(), "Outside-click cancellation including held cursor");
+        }, 25, 300);
+        step("outside-click-cursor-restored", CiHarness::restoreCursor,
+                () -> idle() && MC.player.containerMenu.getCarried().isEmpty(),
+                () -> requireSame(baseline, capture(), "Manual cursor return must restore the interrupted prefix"), 10, 500);
+
         step("server-divergence-cancels-automation", () -> {
             require(runtime().sortAt(container(), MC.player.containerMenu.getSlot(0)), "Divergence test needs an active sort");
             command("item replace block 2 64 0 container.26 with minecraft:gold_ingot 3");
         }, () -> idle() && MC.player.containerMenu.getSlot(26).getItem().is(Items.GOLD_INGOT), () -> {
             String status = runtime().executor().lastStatus();
             require(status != null && status.startsWith("Stopped:"), "Authoritative divergence must cancel, not report success: " + status);
+            divergenceStopStatus = status;
             require(MC.player.containerMenu.getSlot(26).getItem().getCount() == 3, "Authoritative mutation not received");
             List<ItemStack> expected = new ArrayList<>(baseline);
             // The extra stack came from an operator command on the server, not from client item writes.
@@ -373,10 +403,20 @@ public final class CiHarness {
             require(!MC.options.keyUp.isDown() && !MC.player.input.up, "Screen change must clear movement mapping state");
         }, 10, 200);
         step("focus-loss-releases-input", () -> {
-            MC.setScreen(new InventoryScreen(MC.player));
+            InventoryScreen inventory = new InventoryScreen(MC.player);
+            MC.setScreen(inventory);
+            if (inventory.getRecipeBookComponent().isVisible()) inventory.getRecipeBookComponent().toggleVisibility();
             focusWindow();
+            position = MC.player.position();
             physicalKey("w", true);
-        }, () -> true, () -> GLFW.glfwHideWindow(MC.getWindow().getWindow()), 15, 200);
+        }, () -> MC.isWindowActive(), () -> {
+            require(!TextFocusGuard.blocks(MC.screen), "Focus-loss test must start in an unblocked inventory");
+            require(MC.player.input.up && MC.player.input.forwardImpulse > 0,
+                    "Focus-loss test must observe real held-W input before hiding the window");
+            require(horizontalDistance(position, MC.player.position()) > 0.2,
+                    "Focus-loss test must observe actual movement before hiding the window");
+            GLFW.glfwHideWindow(MC.getWindow().getWindow());
+        }, 20, 200);
         step("focus-loss-confirmed", () -> {}, () -> !MC.isWindowActive(), () -> {
             require(!MC.player.input.up && MC.player.input.forwardImpulse == 0, "Focus loss left movement held");
             require(!MC.options.keyAttack.isDown() && !MC.options.keyUse.isDown(), "Focus loss left gameplay held");
@@ -622,6 +662,7 @@ public final class CiHarness {
             result.put("server", "Separate official vanilla server, no Inventory Flow, 100ms minimum stream delay per direction");
             result.put("checks", CHECKS);
             result.put("snapshots", SNAPSHOTS);
+            if (divergenceStopStatus != null) result.put("divergence_stop_status", divergenceStopStatus);
             result.put("screenshots", SCREENSHOTS);
             result.put("limitations", List.of("No actual full Unyielding pack loaded in this fixture",
                     "Accessories and Anya Storage real screens require a separately scoped fixture",

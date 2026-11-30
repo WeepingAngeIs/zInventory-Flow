@@ -25,8 +25,10 @@ jobs:
           gradle-version: '8.14.3'
           cache-read-only: false
       - name: Compile, conservation tests and test JAR
+        id: build
         run: gradle --no-daemon build
       - name: Hosted display tools
+        id: display
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
@@ -51,6 +53,29 @@ jobs:
           set -e
           if [ "$client_status" -ne 0 ]; then tail -100 evidence/client-launch.log; exit "$client_status"; fi
           python3 scripts/check_evidence.py evidence --jar build/libs/inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar
+      - name: Prepare exact optional-mod fixtures
+        id: fixtures
+        if: always() && steps.build.conclusion == 'success' && steps.display.conclusion == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/prepare_compat_fixtures.py --directory run-compat --evidence evidence
+      - name: Actual Accessories and Anya Storage fallback screens
+        if: always() && steps.fixtures.conclusion == 'success'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          set +e
+          timeout 900s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon runCompatClient > evidence/compat-launch.log 2>&1
+          compat_status=$?
+          set -e
+          if [ "$compat_status" -ne 0 ]; then tail -100 evidence/compat-launch.log; exit "$compat_status"; fi
+          python3 - <<'PY'
+          import json
+          result=json.load(open('evidence/compat-result.json'))
+          assert result['status']=='passed_safe_fallback', result
+          print('Version-matching optional mod safe-fallback checks passed; see exact scope in compat-result.json.')
+          PY
       - name: Package provenance and verify CI code exclusion
         if: always()
         run: |
@@ -88,5 +113,6 @@ jobs:
             build/test-results/
             evidence/
             run-ci/crash-reports/
+            run-compat/crash-reports/
           if-no-files-found: warn
           retention-days: 30

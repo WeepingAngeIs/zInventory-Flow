@@ -22,6 +22,8 @@ REQUIRED_CHECKS = {
     "bounded-chest-sort",
     "right-drag-three-slots",
     "left-drag-partial-gather",
+    "outside-click-interrupts-confirmed-pickup",
+    "outside-click-preserves-cursor-and-totals",
     "server-divergence-cancels-automation",
     "unknown-container-is-disabled",
     "screen-change-cancellation-confirmed",

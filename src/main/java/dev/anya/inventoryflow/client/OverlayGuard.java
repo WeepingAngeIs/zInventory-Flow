@@ -76,7 +76,7 @@ public final class OverlayGuard {
         String name = overlay.getClass().getName();
         if (name.equals("dev.emi.emi.jemi.runtime." + (bookmark ? "JemiBookmarkOverlay" : "JemiIngredientListOverlay"))) return !loaded("emi");
         if (name.equals("mezz.jei.library.gui." + (bookmark ? "BookmarkOverlayDummy" : "IngredientListOverlayDummy"))) return false;
-        String expected = "mezz.jei.gui.overlay." + (bookmark ? "BookmarkOverlay" : "IngredientListOverlay");
+        String expected = bookmark ? "mezz.jei.gui.overlay.bookmarks.BookmarkOverlay" : "mezz.jei.gui.overlay.IngredientListOverlay";
         if (!name.equals(expected)) return true;
         // This field bridge is for the actual 19.56 layout. Any missing field is a hard deny.
         for (String field : bookmark ? new String[]{"bookmarkButton", "historyButton"} : new String[]{"searchField", "configButton"})

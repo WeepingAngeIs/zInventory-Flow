@@ -190,7 +190,10 @@ public final class FlowRuntime {
         if (FlowKeys.SETTINGS.consumeClick() && mc.screen == null) openSettings(null);
         if (Boolean.getBoolean("inventoryflow.ci")) {
             try {
-                if (!ciInitialized) { ciTick = Class.forName("dev.anya.inventoryflow.client.CiHarness").getMethod("tick"); ciInitialized = true; }
+                if (!ciInitialized) {
+                    String driver = Boolean.getBoolean("inventoryflow.ci.compat") ? "CompatCiHarness" : "CiHarness";
+                    ciTick = Class.forName("dev.anya.inventoryflow.client." + driver).getMethod("tick"); ciInitialized = true;
+                }
                 ciTick.invoke(null);
             } catch (ReflectiveOperationException e) { throw new IllegalStateException("Hosted test harness failed", e); }
         }

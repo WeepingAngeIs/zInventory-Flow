@@ -18,6 +18,16 @@ neoForge {
             systemProperty 'inventoryflow.ci.commit', providers.environmentVariable('GITHUB_SHA').getOrElse('unknown')
             systemProperty 'inventoryflow.ci.run', providers.environmentVariable('GITHUB_RUN_ID').getOrElse('unknown')
         }
+        compatClient {
+            client()
+            gameDirectory = project.file('run-compat')
+            programArguments.addAll('--username', 'InventoryFlowCI', '--width', '1280', '--height', '720')
+            systemProperty 'inventoryflow.ci', 'true'
+            systemProperty 'inventoryflow.ci.compat', 'true'
+            systemProperty 'java.awt.headless', 'false'
+            systemProperty 'inventoryflow.ci.commit', providers.environmentVariable('GITHUB_SHA').getOrElse('unknown')
+            systemProperty 'inventoryflow.ci.run', providers.environmentVariable('GITHUB_RUN_ID').getOrElse('unknown')
+        }
     }
     mods { inventoryflow { sourceSet sourceSets.main } }
 }
