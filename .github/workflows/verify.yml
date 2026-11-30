@@ -1,0 +1,92 @@
+name: Inventory Flow hosted verification
+on:
+  push:
+    branches: ['inventory-flow/**']
+    paths-ignore: ['**/*.md', 'LICENSE']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: inventory-flow-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: false
+      - name: Compile, conservation tests and test JAR
+        run: gradle --no-daemon build
+      - name: Hosted display tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
+      - name: Actual client against dedicated server without Inventory Flow
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          mkdir -p evidence
+          python3 scripts/hosted_server.py --directory ci-vanilla-server --evidence evidence > evidence/server-helper.log 2>&1 &
+          server_helper=$!
+          trap 'kill -TERM "$server_helper" 2>/dev/null || true; wait "$server_helper" || true' EXIT
+          for attempt in $(seq 1 120); do
+            if [ -f evidence/server-ready.json ]; then break; fi
+            if ! kill -0 "$server_helper" 2>/dev/null; then cat evidence/server-helper.log; exit 1; fi
+            sleep 2
+          done
+          test -f evidence/server-ready.json
+          set +e
+          timeout 1200s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon runClient -PciSmoke=true > evidence/client-launch.log 2>&1
+          client_status=$?
+          set -e
+          if [ "$client_status" -ne 0 ]; then tail -100 evidence/client-launch.log; exit "$client_status"; fi
+          python3 scripts/check_evidence.py evidence --jar build/libs/inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar
+      - name: Package provenance and verify CI code exclusion
+        if: always()
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,zipfile
+          output=pathlib.Path('evidence')
+          jars=[]
+          for path in pathlib.Path('build/libs').glob('*.jar'):
+              with zipfile.ZipFile(path) as jar:
+                  assert not any('CiHarness' in name for name in jar.namelist()), 'CI driver leaked into test JAR'
+                  assert not any(name.endswith(('.mp4','.mp3','.ogg')) for name in jar.namelist())
+                  assert jar.testzip() is None
+                  for name in jar.namelist():
+                      if name.endswith('.class'):
+                          compiled=pathlib.Path('build/classes/java/main')/name
+                          assert compiled.read_bytes()==jar.read(name), name
+              jars.append({'file':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'bytes':path.stat().st_size})
+          provenance={'commit':os.environ['GITHUB_SHA'],'branch':os.environ['GITHUB_REF_NAME'],
+                      'run':'https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID'],
+                      'java':'21','minecraft':'1.21.1','neoforge':'21.1.249','jars':jars,
+                      'screenshots':'Original Minecraft framebuffer captures from the hosted development client; same production class bytes as this JAR plus an excluded test driver.',
+                      'scope':'Synthetic CI world and account only. No full Unyielding pack parity or live/TEST installation.'}
+          (output/'build-provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
+          (output/'SHA256SUMS.txt').write_text(''.join(j['sha256']+'  '+j['file']+'\n' for j in jars))
+          PY
+      - name: Consolidated test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-flow-evidence-${{ github.sha }}
+          path: |
+            build/libs/*.jar
+            build/reports/tests/
+            build/test-results/
+            evidence/
+            run-ci/crash-reports/
+          if-no-files-found: warn
+          retention-days: 30

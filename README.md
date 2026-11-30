@@ -1,2 +1,42 @@
-# zInventory-Flow
-zInventory Flow
+# Inventory Flow
+
+An original, standalone **client-only** inventory utility for **Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21**. This branch targets Cobblemon Unyielding without requiring Cobblemon or any of the four mods it eventually aims to replace.
+
+**This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
+
+## Controls
+
+| Control | Supported behavior |
+| --- | --- |
+| Left click and drag | Pick up, then gather matching item/component stacks crossed by the pointer. With a stack already held, a tap places it; dragging gathers matching stacks. |
+| Right click and drag | Place one item in each compatible slot visited. With an empty cursor, the initial right click takes half normally. |
+| Shift + left drag | Transfer each touched stack to the explicitly bounded opposite inventory region using ordinary pickup/place clicks. |
+| Wheel down / up | Send one item out / pull one matching item in per accumulated scroll notch. Pull search runs last to first, matching the shipped Mouse Tweaks preset. Direction can be reversed. |
+| Middle mouse (remappable) | Consolidate identical components and sort the hovered main inventory or storage region by registry ID. Hotbar, crafting and equipment slots stay outside the sort. |
+| Optional inventory movement | Disabled initially. Enable per supported screen; uses current Minecraft movement bindings. |
+
+Open **Esc → Inventory Flow**, or use **Mods → Inventory Flow → Config**. The compact page provides Controls, Screens and Examples tabs, normal Minecraft key remapping, and Disable all. The Settings shortcut starts unbound to avoid guessing an unused pack key.
+
+## Safety and supported scope
+
+The initial explicit vanilla screen/menu pairs are player inventory, ordinary chest/barrel/ender chest, hopper and dispenser/dropper. Container automation additionally requires an observed opening of a nearby matching vanilla storage block. Minecarts, commands that open virtual menus, unknown screens, crafting workstations, creative inventory and custom/equipment slots are outside this implementation. Unknown screens cannot be enabled by adding a class name to the JSON.
+
+Anya Storage has its own server-checked storage protocol and display-only slots. Inventory Flow leaves its scrolling, favorites, organizing and item actions to Anya Storage. Accessories' own screen is also disabled until its player-region adapter has passed complete interaction tests. Both are retained as independent installed mods.
+
+Every automated click is an ordinary vanilla `PICKUP` request. Inventory Flow never assigns game inventory stacks, invents components, sends creative item packets, or uses a custom server channel. It waits for actual server slot/cursor updates between clicks, verifies exact item/component counts, and stops on changed menus, layouts, focus, permissions, unexpected state or timeout. A stopped operation can leave a real server-owned stack on the cursor: inspect it and place it normally. Closing the menu lets Minecraft perform its normal cursor return.
+
+The rate floor is three client ticks between clicks; network acknowledgement adds latency. Bundles and other items with custom inventory-click callbacks are conservatively left to vanilla handling. Sorting refuses an initially held cursor.
+
+Movement is limited to the same exact vanilla screens, blocks text entry and unverified overlays, and releases owned inputs on boundaries/focus loss. Close the vanilla recipe book before using Flow controls. Mouse/scancode movement bindings, arbitrary custom text controls, and background-opacity parity with InvMove are not implemented. EMI/JEI inspection is optional and read-only; unknown overlay layouts fail closed.
+
+Server plugins can disguise shops/currency actions as ordinary vanilla chests. Such substitutions are unsupported even if attached to a real chest block; disable container actions on those servers. A client-only utility cannot certify hidden server-side menu semantics.
+
+## Verification and build policy
+
+Builds and tests run **only on standard free GitHub-hosted Ubuntu runners for this public repository**. No local Gradle/Javac/test/game execution is part of this work. The workflow builds the JAR, runs planner/conservation tests, and launches a real NeoForge client against a separate unmodified vanilla 1.21.1 dedicated server through a delayed loopback connection. The server has no Inventory Flow installed.
+
+The excluded CI driver creates synthetic fixture items through authorized test-server commands. Original in-game framebuffer screenshots and logs are collected into **`inventory-flow-evidence-<commit>`**. `build-provenance.json` records exact JAR SHA-256, commit and run. Headless unit checks have results/logs and no screenshot; visual captures have their own explicit scenario scope. The hosted development client uses the same production class bytes included in the packaged JAR, plus the excluded driver.
+
+The workflow and compatibility matrix determine what has actually passed; this README does not turn authored tests into passed tests. See [compatibility and limitations](docs/COMPATIBILITY.md), [inspected pack defaults](docs/UNYIELDING_AUDIT.md) and [cutover/rollback instructions](docs/CUTOVER.md).
+
+No live or TEST installation, pack edit, default-branch merge, release or publication is performed by this branch.
