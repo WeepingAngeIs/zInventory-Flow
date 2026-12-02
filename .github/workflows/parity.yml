@@ -1,4 +1,5 @@
 name: Inventory Flow ui.1 native inventory regression
+run-name: Exact ui.1 settings return and native protected-slot gather
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
