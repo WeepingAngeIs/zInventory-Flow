@@ -24,6 +24,10 @@ BRANCH = "inventory-flow/client-prototype-20261130"
 CANDIDATE_COMMIT = "85d3375bb2c185adb1232de58324a74dbf7ba066"
 CANDIDATE_SHA256 = "ba4f4457ffe9fac527bbb4af701278334546889b65bc737da31023025749dbd3"
 CANDIDATE_JAR = "inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar"
+REUSABLE_CANDIDATE_RUN = "46817007341"
+REUSABLE_CANDIDATE_COMMIT = "aab2163ac18334ac9445c565c059b75c6fac90cd"
+REUSABLE_CANDIDATE_ARTIFACT = "15572474734"
+REUSABLE_CANDIDATE_ZIP_SHA256 = "174353d0f12a5a423bcdca92f1ee8b7b73dfd088516cc011df51e94134906fa7"
 LEGACY_IDS = {"mousetweaks", "mousetweaks_x_accessories_fix", "invmove", "invmove_compat"}
 NATIVE_IDS = {"accessories", "anyastorage", "owo", "accessories_compat_layer", "cloth_config"}
 EXPECTED_SCENARIOS = (
@@ -83,6 +87,20 @@ PRIOR_FAILED_ATTEMPTS = (
         "completed_scenarios": 0, "screenshot": None,
         "screenshots": "No screenshot: neither launch produced an in-game capture before the startup failure.",
         "not_reused_as_passing_evidence": True,
+    },
+)
+PRIOR_PARTIAL_ATTEMPTS = (
+    {
+        "run": f"https://github.com/{REPOSITORY}/actions/runs/{REUSABLE_CANDIDATE_RUN}",
+        "commit": REUSABLE_CANDIDATE_COMMIT,
+        "artifact": f"https://github.com/{REPOSITORY}/actions/runs/{REUSABLE_CANDIDATE_RUN}/artifacts/{REUSABLE_CANDIDATE_ARTIFACT}",
+        "artifact_zip_sha256": REUSABLE_CANDIDATE_ZIP_SHA256,
+        "status": "candidate_completed_legacy_readiness_failed",
+        "candidate_completed_scenarios": 23, "candidate_original_pngs": 26,
+        "legacy_completed_scenarios": 0, "legacy_failure_pngs": 1,
+        "scope": "The exact packaged candidate completed all 23 observations with 26 original PNGs. "
+                 "The legacy client hit a loading-to-pause readiness race before its first measured scenario and produced one failure PNG.",
+        "reuse_scope": "Only the validated candidate files can be reused. The legacy failure image is diagnostic, not a completed legacy scenario.",
     },
 )
 LIMITATIONS = (
@@ -194,7 +212,58 @@ def capture_reference(value: object) -> object:
     return value
 
 
-def verify_identity(variant: str, report: dict, fixture: dict, issues: list[str]) -> dict:
+def validate_candidate_reuse(root: Path, issues: list[str], current_run: str, current_commit: str) -> dict:
+    path = root / "candidate-reuse.json"
+    if not path.exists():
+        return {}
+    issue_count = len(issues)
+    manifest = read_json(path, issues, "candidate reuse")
+    check(manifest.get("status") == "reused", issues, "candidate reuse: source was not verified and copied")
+    check(run_url(manifest.get("source_run")) == run_url(REUSABLE_CANDIDATE_RUN)
+          and manifest.get("source_commit") == REUSABLE_CANDIDATE_COMMIT
+          and str(manifest.get("source_artifact_id")) == REUSABLE_CANDIDATE_ARTIFACT
+          and manifest.get("source_artifact_zip_sha256") == REUSABLE_CANDIDATE_ZIP_SHA256,
+          issues, "candidate reuse: source run, commit or pinned artifact differs")
+    check(run_url(manifest.get("current_run")) == current_run and manifest.get("current_commit") == current_commit,
+          issues, "candidate reuse: comparison assembly identity differs")
+    equivalence = manifest.get("criteria_equivalence", {})
+    check(isinstance(equivalence, dict) and equivalence.get("status") == "verified",
+          issues, "candidate reuse: unchanged fixture/actions/criteria were not verified")
+    copied = manifest.get("copied_files", [])
+    if not isinstance(copied, list):
+        copied = []
+    check(bool(copied), issues, "candidate reuse: copied-file inventory is empty")
+    names = set()
+    for entry in copied:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            issues.append("candidate reuse: malformed copied-file record")
+            continue
+        name = entry["path"]
+        relative = Path(name)
+        valid_path = (not relative.is_absolute() and "\\" not in name and relative.parts
+                      and relative.parts[0] == "candidate" and all(part not in (".", "..") for part in relative.parts))
+        check(bool(valid_path) and name not in names, issues, "candidate reuse: unsafe or duplicate copied path")
+        names.add(name)
+        file = relative_file(root, name) if valid_path else None
+        if file is None:
+            issues.append("candidate reuse: original copied file is missing: " + name)
+            continue
+        data = file.read_bytes()
+        check(len(data) == entry.get("size") and hashlib.sha256(data).hexdigest() == entry.get("sha256"),
+              issues, "candidate reuse: original copied bytes differ: " + name)
+    actual_names = {file.relative_to(root).as_posix() for file in (root / "candidate").rglob("*") if file.is_file()}
+    check(names == actual_names and "candidate/result.json" in names, issues,
+          "candidate reuse: copied inventory does not cover the complete original candidate tree")
+    result = read_json(root / "candidate/result.json", issues, "candidate reuse source")
+    check(result.get("status") == "completed_observations" and result.get("variant") == "candidate"
+          and run_url(result.get("actual_run")) == run_url(REUSABLE_CANDIDATE_RUN)
+          and result.get("commit") == REUSABLE_CANDIDATE_COMMIT,
+          issues, "candidate reuse: original completed result identity differs")
+    manifest["validated"] = len(issues) == issue_count
+    return manifest
+
+
+def verify_identity(variant: str, report: dict, fixture: dict, issues: list[str], reused: bool = False) -> dict:
     check(report.get("variant") == variant, issues, variant + ": variant identity missing or incorrect")
     check(report.get("status") == "completed_observations", issues, variant + ": observations did not complete")
     versions = report.get("runtime_versions", {})
@@ -254,6 +323,12 @@ def verify_identity(variant: str, report: dict, fixture: dict, issues: list[str]
         expected_file = (Path(os.environ["GITHUB_WORKSPACE"]) / "parity-harness"
                          / ("run-" + variant) / "mods" / str(pin.get("filename", ""))).resolve()
         path_matches = isinstance(actual_path, str) and Path(actual_path).resolve() == expected_file
+        if reused and isinstance(actual_path, str):
+            # The original source run owns this physical path. Do not relabel it
+            # as a path observed on the current assembly runner.
+            original = Path(actual_path)
+            path_matches = (original.is_absolute() and ".." not in original.parts
+                            and original.parts[-4:] == ("parity-harness", "run-candidate", "mods", str(pin.get("filename", ""))))
         check(path_matches, issues, variant + ": loaded physical JAR path differs from fixture for " + mod_id)
         check(origin.get("module_matches") is True, issues,
               variant + ": production-class module ownership was not proven for " + mod_id)
@@ -328,8 +403,8 @@ def index_scenarios(variant: str, report: dict, root: Path, issues: list[str],
             capture_records[relative] = {
                 "file": relative, "scenario": scenario_id, "variant": variant,
                 "screen_class": row.get("screen_class"), "action": row.get("action"),
-                "scope": native_scope(scenario_id), "actual_run": actual_run,
-                "harness_commit": harness_commit,
+                "scope": native_scope(scenario_id), "actual_run": run_url(row.get("actual_run")),
+                "harness_commit": str(row.get("commit") or "unrecorded"),
                 "candidate_commit": CANDIDATE_COMMIT if variant == "candidate" else None,
                 "candidate_sha256": CANDIDATE_SHA256 if variant == "candidate" else None,
                 "sha256": hashlib.sha256(data).hexdigest(), "pixels": [width, height],
@@ -382,7 +457,8 @@ def index_supplemental(variant: str, report: dict, root: Path, issues: list[str]
         capture_records[relative] = {
             "file": relative, "scenario": str(value.get("scenario", "unidentified")), "variant": variant,
             "screen_class": value.get("screen_class"), "action": None,
-            "scope": value.get("scope"), "actual_run": actual_run, "harness_commit": harness_commit,
+            "scope": value.get("scope"), "actual_run": run_url(value.get("actual_run", value.get("run"))),
+            "harness_commit": str(value.get("commit") or "unrecorded"),
             "candidate_commit": CANDIDATE_COMMIT if variant == "candidate" and not external else None,
             "candidate_sha256": CANDIDATE_SHA256 if variant == "candidate" and not external else None,
             "intended_candidate": {"commit": CANDIDATE_COMMIT, "sha256": CANDIDATE_SHA256}
@@ -432,6 +508,14 @@ def md_cell(value: object) -> str:
 
 def write_reports(root: Path, summary: dict) -> None:
     write_json(root / "parity-summary.json", summary)
+    sources = summary["variant_sources"]
+
+    def source_markdown(variant: str) -> str:
+        source = sources[variant]
+        return (("Reused" if source["reused"] else "Fresh") + " [run "
+                + source["actual_run"].rsplit("/", 1)[-1] + "](" + source["actual_run"]
+                + "), harness `" + source["harness_commit"] + "`")
+
     lines = ["# Inventory Flow packaged candidate and legacy observations", "",
              "**" + summary["status"] + ". No four-mod removal clearance.**", "",
              "The exact existing candidate and the four legacy controllers were scheduled in separate "
@@ -442,22 +526,25 @@ def write_reports(root: Path, summary: dict) -> None:
              "| Candidate source commit | `" + CANDIDATE_COMMIT + "` |",
              "| Candidate SHA-256 | `" + CANDIDATE_SHA256 + "` |",
              "| Candidate build | [46526610693](" + PRIOR_EVIDENCE[1]["run"] + ") |",
-             "| Harness commit | `" + summary["harness_commit"] + "` |",
-             "| Actual A/B run | [" + summary["actions_run"].rsplit("/", 1)[-1] + "](" + summary["actions_run"] + ") |",
+             "| Comparison assembly commit | `" + summary["harness_commit"] + "` |",
+             "| Comparison assembly run | [" + summary["actions_run"].rsplit("/", 1)[-1] + "](" + summary["actions_run"] + ") |",
+             "| Candidate observations | " + source_markdown("candidate") + " |",
+             "| Legacy observations | " + source_markdown("legacy") + " |",
              "| Target runtime | Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21 |",
              "| Observed candidate runtime | " + md_cell(json.dumps(summary["actual_runtime_versions"]["candidate"], sort_keys=True)) + " |",
              "| Observed legacy runtime | " + md_cell(json.dumps(summary["actual_runtime_versions"]["legacy"], sort_keys=True)) + " |", "",
              "[Machine-readable comparison](parity-summary.json) · [Original capture gallery](index.html) · "
              "[Fixture provenance](fixture-provenance.json)", "",
              "## Observed behavior", "",
-             "| Scenario | Candidate | Four legacy mods | Comparison | Scope |",
+             "| Scenario | Candidate — " + source_markdown("candidate") + " | Four legacy mods — "
+             + source_markdown("legacy") + " | Comparison | Scope |",
              "| --- | --- | --- | --- | --- |"]
     for pair in summary["comparisons"]:
         lines.append("| " + " | ".join(md_cell(value) for value in (
             pair["id"], outcome_text(pair.get("candidate")), outcome_text(pair.get("legacy")),
             pair["description"], pair["scope"])) + " |")
     lines += ["", "## Supplemental input safety observations", "",
-              "These are real focus/close setup-transition observations from the same hosted launches, "
+              "These are real focus/close setup-transition observations from the identified variant runs, "
               "separate from the 23 paired feature scenarios.", "",
               "| Variant | Check | Observed values |", "| --- | --- | --- |"]
     for variant, checks in summary["supplemental_input_safety"].items():
@@ -480,6 +567,13 @@ def write_reports(root: Path, summary: dict) -> None:
                           + str(diagnostic.get("reason", "unspecified")) + "; "
                           + str(diagnostic.get("capture_status", "capture status unavailable")) + ". "
                           + str(diagnostic.get("no_screenshot_explanation", "Original window capture is indexed separately as failure evidence."))]
+    if summary["candidate_reuse"]:
+        lines += ["", "## Candidate evidence reuse", "",
+                  "[Candidate reuse manifest](candidate-reuse.json) records the pinned source artifact, "
+                  "criteria-equivalence proof and every copied file hash. Original candidate results, snapshots, "
+                  "captures, run IDs and harness commits are retained unchanged. The comparison assembly run "
+                  "does not claim to have executed those candidate scenarios again.", "",
+                  "Manifest validated: **" + str(summary["candidate_reuse"].get("validated") is True) + "**."]
     lines += ["", "## Limitations and scope", ""]
     lines += ["- " + text for text in summary["limitations"]]
     lines += ["", "## Earlier evidence reused by reference", ""]
@@ -491,6 +585,11 @@ def write_reports(root: Path, summary: dict) -> None:
         lines += ["- [Run " + attempt["run"].rsplit("/", 1)[-1] + "](" + attempt["run"] + "), commit `"
                   + attempt["commit"] + "`, [artifact 15573112574](" + attempt["artifact"] + "): "
                   + attempt["scope"] + " Zero completed scenarios. " + attempt["screenshots"]]
+    lines += ["", "## Earlier partial attempt and candidate reuse source", ""]
+    for attempt in PRIOR_PARTIAL_ATTEMPTS:
+        lines += ["- [Run " + attempt["run"].rsplit("/", 1)[-1] + "](" + attempt["run"] + "), commit `"
+                  + attempt["commit"] + "`, [artifact " + REUSABLE_CANDIDATE_ARTIFACT + "](" + attempt["artifact"] + "): "
+                  + attempt["scope"] + " " + attempt["reuse_scope"]]
     lines += ["", "No headless tests are newly executed by this comparison. Historical headless results have "
               "logs/results and no screenshot. New PNGs belong only to the scenarios and actual run identified in the index.", "",
               "## Files", "", "- [Candidate observations](candidate/result.json)",
@@ -502,6 +601,14 @@ def write_reports(root: Path, summary: dict) -> None:
     (root / "PARITY_REPORT.md").write_text("\n".join(lines), encoding="utf-8")
 
     escape = html.escape
+
+    def source_html(variant: str) -> str:
+        source = sources[variant]
+        return (("Reused" if source["reused"] else "Fresh") + ' <a href="'
+                + escape(source["actual_run"], quote=True) + '">run '
+                + escape(source["actual_run"].rsplit("/", 1)[-1]) + '</a><br>harness <code>'
+                + escape(source["harness_commit"]) + '</code>')
+
     page = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
             '<title>Inventory Flow packaged parity evidence</title>',
             '<style>body{background:#151923;color:#edf0f6;font:16px/1.5 system-ui;max-width:1180px;margin:28px auto;padding:0 20px}'
@@ -510,16 +617,19 @@ def write_reports(root: Path, summary: dict) -> None:
             'img{display:block;width:100%;height:auto}figcaption{margin-top:12px}small{color:#c3cbdf}</style>',
             '<h1>Inventory Flow — packaged candidate / legacy evidence</h1>',
             '<p><strong>' + escape(summary["status"]) + '. No four-mod removal clearance.</strong></p>',
-            '<p><a href="' + escape(summary["actions_run"], quote=True) + '">Actual hosted A/B run</a> · harness commit <code>'
+            '<p><a href="' + escape(summary["actions_run"], quote=True) + '">Comparison assembly run</a> · assembly commit <code>'
             + escape(summary["harness_commit"]) + '</code></p>',
             '<p>Exact candidate <code>' + CANDIDATE_JAR + '</code><br>Source commit <code>' + CANDIDATE_COMMIT
             + '</code><br>SHA-256 <code>' + CANDIDATE_SHA256 + '</code></p>',
             '<p><a href="PARITY_REPORT.md">Detailed report</a> · <a href="parity-summary.json">Machine-readable comparison</a> · '
             '<a href="fixture-provenance.json">Dependency identities</a> · <a href="SHA256SUMS.txt">Original capture hashes</a> · '
             '<a href="jar/' + CANDIDATE_JAR + '">Exact tested candidate JAR</a></p>',
-            '<h2>Observed behavior</h2><table><tr><th>Scenario</th><th>Comparison</th><th>Scope</th></tr>']
+            '<p>Candidate observations: ' + source_html("candidate") + '</p><p>Legacy observations: '
+            + source_html("legacy") + '</p>',
+            '<h2>Observed behavior</h2><table><tr><th>Scenario</th><th>Candidate evidence</th><th>Legacy evidence</th><th>Comparison</th><th>Scope</th></tr>']
     for pair in summary["comparisons"]:
-        page += ['<tr><td>' + escape(pair["id"]) + '</td><td>' + escape(pair["description"])
+        page += ['<tr><td>' + escape(pair["id"]) + '</td><td>' + source_html("candidate")
+                 + '</td><td>' + source_html("legacy") + '</td><td>' + escape(pair["description"])
                  + '</td><td>' + escape(pair["scope"]) + '</td></tr>']
     page += ['</table><h2>Integrity and limitations</h2><ul>']
     page += ['<li>' + escape(text) + '</li>' for text in summary["integrity_issues"] + summary["limitations"]]
@@ -535,7 +645,9 @@ def write_reports(root: Path, summary: dict) -> None:
         page += ['<figure><a href="' + escape(shot["file"], quote=True) + '"><img loading="lazy" src="'
                  + escape(shot["file"], quote=True) + '" alt="' + escape(shot["variant"] + " — " + shot["scenario"], quote=True)
                  + '"></a><figcaption><strong>' + escape(shot["variant"] + " — " + shot["scenario"])
-                 + '</strong><br>' + escape(str(shot["scope"])) + '<br>'
+                 + '</strong><br>' + ("Reused original capture; source run and commit retained" if shot.get("reused")
+                                      else "Fresh capture from this comparison assembly run")
+                 + '<br>' + escape(str(shot["scope"])) + '<br>'
                  + escape(pair.get("description", "Supplemental " + shot.get("evidence_kind", "unpaired") + " evidence; not a paired comparison"))
                  + '<br>Actual screen <code>' + escape(str(shot["screen_class"] or "Not identified; external window diagnostic")) + '</code><br><a href="'
                  + escape(shot["actual_run"], quote=True) + '">Actual capture run</a> · harness commit <code>'
@@ -557,6 +669,16 @@ def write_reports(root: Path, summary: dict) -> None:
                  + '</a> · commit <code>' + attempt["commit"] + '</code> · <a href="'
                  + escape(attempt["artifact"], quote=True) + '">Artifact 15573112574</a>: '
                  + escape(attempt["scope"] + " Zero completed scenarios. " + attempt["screenshots"]) + '</li>']
+    page += ['</ul><h2>Earlier partial attempt and candidate reuse source</h2><ul>']
+    for attempt in PRIOR_PARTIAL_ATTEMPTS:
+        page += ['<li><a href="' + escape(attempt["run"], quote=True) + '">Run ' + attempt["run"].rsplit("/", 1)[-1]
+                 + '</a> · commit <code>' + attempt["commit"] + '</code> · <a href="'
+                 + escape(attempt["artifact"], quote=True) + '">Artifact ' + REUSABLE_CANDIDATE_ARTIFACT + '</a>: '
+                 + escape(attempt["scope"] + " " + attempt["reuse_scope"]) + '</li>']
+    if summary["candidate_reuse"]:
+        page += ['</ul><p><a href="candidate-reuse.json">Candidate reuse manifest, original-file hashes and criteria-equivalence proof</a>. '
+                 'Original candidate observations and captures retain their source run and harness commit. '
+                 'Manifest validated: <strong>' + str(summary["candidate_reuse"].get("validated") is True) + '</strong>.</p><ul>']
     page += ['</ul></html>']
     (root / "index.html").write_text("\n".join(page) + "\n", encoding="utf-8")
     checksums = [shot["sha256"] + "  " + shot["file"] for shot in summary["original_captures"]]
@@ -591,15 +713,30 @@ def main() -> int:
     check(deliverable_verified, issues, "artifact: exact packaged candidate deliverable is missing or differs")
     current_run = run_url(os.environ.get("GITHUB_RUN_ID"))
     harness_commit = os.environ.get("GITHUB_SHA", "")
+    reuse = validate_candidate_reuse(root, issues, current_run, harness_commit)
+    candidate_reused = reuse.get("validated") is True
+    variant_sources = {
+        "candidate": {"actual_run": run_url(REUSABLE_CANDIDATE_RUN) if candidate_reused else current_run,
+                      "harness_commit": REUSABLE_CANDIDATE_COMMIT if candidate_reused else harness_commit,
+                      "reused": candidate_reused},
+        "legacy": {"actual_run": current_run, "harness_commit": harness_commit, "reused": False},
+    }
     reports, indexed, identities, external = {}, {}, {}, {}
     capture_records: dict[str, dict] = {}
     for variant in ("candidate", "legacy"):
         report = read_json(root / variant / "result.json", issues, variant)
         reports[variant] = report
-        identities[variant] = verify_identity(variant, report, fixture, issues)
-        indexed[variant] = index_scenarios(variant, report, root, issues, capture_records, current_run, harness_commit)
-        index_supplemental(variant, report, root, issues, capture_records, current_run, harness_commit)
-        external[variant] = index_external(variant, root, issues, capture_records, current_run, harness_commit)
+        source = variant_sources[variant]
+        check(run_url(report.get("actual_run")) == source["actual_run"] and report.get("commit") == source["harness_commit"],
+              issues, variant + ": original observation run/commit differs from validated source")
+        identities[variant] = verify_identity(variant, report, fixture, issues, reused=source["reused"])
+        indexed[variant] = index_scenarios(variant, report, root, issues, capture_records, source["actual_run"], source["harness_commit"])
+        index_supplemental(variant, report, root, issues, capture_records, source["actual_run"], source["harness_commit"])
+        external[variant] = index_external(variant, root, issues, capture_records, source["actual_run"], source["harness_commit"])
+    for capture in capture_records.values():
+        capture["reused"] = variant_sources[capture["variant"]]["reused"]
+        capture["comparison_assembly_run"] = current_run
+        capture["comparison_assembly_commit"] = harness_commit
     for mod_id in sorted(NATIVE_IDS):
         a, b = identities["candidate"].get(mod_id, {}), identities["legacy"].get(mod_id, {})
         check(bool(a.get("sha256")) and a.get("sha256") == b.get("sha256"), issues,
@@ -625,7 +762,8 @@ def main() -> int:
                                             or candidate_outcome.get("function_observed") is not True):
             issues.append(scenario_id + ": candidate did not demonstrate the required supported-screen function")
         comparisons.append({"id": scenario_id, "classification": classification, "description": description,
-                            "scope": native_scope(scenario_id), "candidate": candidate, "legacy": legacy})
+                            "scope": native_scope(scenario_id), "candidate": candidate, "legacy": legacy,
+                            "evidence_sources": variant_sources})
     for path in root.rglob("*.png"):
         if path.relative_to(root).as_posix() not in capture_records:
             issues.append("Unattributed original capture: " + path.relative_to(root).as_posix())
@@ -644,6 +782,8 @@ def main() -> int:
     summary = {
         "status": status, "artifact": "inventory-flow-packaged-parity-" + harness_commit,
         "harness_commit": harness_commit, "actions_run": current_run,
+        "comparison_assembly_commit": harness_commit, "comparison_assembly_run": current_run,
+        "variant_sources": variant_sources, "candidate_reuse": reuse or None,
         "candidate": {"filename": CANDIDATE_JAR, "commit": CANDIDATE_COMMIT,
                       "sha256": CANDIDATE_SHA256, "build_run": PRIOR_EVIDENCE[1]["run"],
                       "deliverable": "jar/" + CANDIDATE_JAR, "deliverable_verified": deliverable_verified,
@@ -660,6 +800,7 @@ def main() -> int:
         "integrity_issues": issues, "original_captures": sorted(capture_records.values(), key=lambda item: item["file"]),
         "prior_evidence_reused_by_reference": list(PRIOR_EVIDENCE),
         "prior_failed_attempts": list(PRIOR_FAILED_ATTEMPTS),
+        "prior_partial_attempts": list(PRIOR_PARTIAL_ATTEMPTS),
         "headless": {"new_checks": 0, "screenshot": None,
                      "scope": "Historical headless logs/results are linked with their actual runs. No new headless screenshot exists."},
         "full_pack_parity": False, "removal_clearance": False, "limitations": limitations,

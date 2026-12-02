@@ -29,12 +29,88 @@ commit. `fixture-provenance.json` records both identities. The deliverable under
 `parity-evidence/jar/` is a byte-for-byte copy of that candidate, never a new
 build or a repackaged dependency bundle.
 
+## Completed candidate evidence and legacy continuation
+
+The second hosted attempt completed the candidate's **23 observations** and
+captured **26 original in-game PNGs**. Its legacy launch completed **zero
+scenarios** because the diagnostic driver began before the world loading screen
+had closed. **Direct legacy parity remains incomplete; this result does not
+clear removal of the four old JARs.**
+
+| Evidence identity | Recorded value |
+| --- | --- |
+| Hosted attempt | [46817007341](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46817007341) |
+| Tested diagnostic commit | [aab2163ac18334ac9445c565c059b75c6fac90cd](https://github.com/WeepingAngeIs/zInventory-Flow/commit/aab2163ac18334ac9445c565c059b75c6fac90cd) |
+| Named artifact | `inventory-flow-packaged-parity-aab2163ac18334ac9445c565c059b75c6fac90cd` |
+| Artifact | [15572474734](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46817007341/artifacts/15572474734) |
+| Artifact ZIP SHA-256 | `174353d0f12a5a423bcdca92f1ee8b7b73dfd088516cc011df51e94134906fa7` |
+| Tested product | Exact candidate JAR, SHA-256 and original source commit from the identity table above; no rebuild |
+| Candidate captures | 23 scenario frames, one actual settings opt-in frame, and two supplementary input-boundary frames |
+| Legacy captures | One original Pause-screen failure frame; no completed behavior comparison |
+
+The artifact's `candidate/result.json`, authoritative `candidate/snapshots/`,
+physical-input `candidate/events.jsonl`, and original `candidate/screenshots/`
+record the following outcomes. These are **23 completed observations**, not
+23 supported functions or 23 matched legacy behaviors.
+
+| Candidate outcome | Count | Observed scope |
+| --- | --- | --- |
+| Positive function observed | 11 | Inventory gather, right-drag distribution and sort; chest wheel down/up, Shift-left-drag and sort; enabled inventory/chest movement; native Storage favorite and grid-wheel navigation |
+| Typing guard observed | 2 | Actual vanilla recipe-book search and actual Storage search received W text with no gameplay input or authoritative movement |
+| Inactive or default outcome | 10 | Inventory movement starts off; eight Accessories observations cede control to native menus; Storage movement remains off |
+| Component totals conserved and protected slots unchanged | 23 of 23 | Authoritative before/after snapshots for the measured synthetic fixtures |
+
+Supplementary checks separately observed release on physical window focus loss
+and on inventory close while W was held. Their two frames and `input_cleanup`
+records are boundary evidence; they are outside the 23 scenario counts.
+A screenshot records the displayed state, while the input records and server
+snapshots establish release, movement and item conservation.
+
+The custom-screen outcomes are material limits. Accessories left-drag picked
+up the initial eight apples while the crossed five- and seven-apple stacks
+remained. Experimental Accessories right-drag produced destination counts
+`[0, 1, 1]` with ten apples still on the cursor, rather than the three-slot
+distribution exercised on the ordinary inventory. Accessories wheel transfers,
+middle-click sorting and movement remained inactive. Storage retained its
+native favorite, grid navigation and text search; Inventory Flow did not enable
+movement there. These observations do not yet establish which functions the
+legacy stack would lose, because that control run reached no scenario.
+
+The legacy result records all four expected controllers loaded, followed by
+`inventory-movement-default-close-previous` timing out on `PauseScreen`. The
+driver had treated player/server availability as world readiness while
+`ReceivingLevelScreen` was still present; the subsequent Escape opened the
+pause menu. Its `legacy/screenshots/failure-observed-frame.png` remains an
+infrastructure-failure capture, not a legacy function result.
+
+The next hosted continuation will **reuse the completed candidate evidence
+unchanged and run only the legacy launch**. The sole scenario-driver correction
+adds `mc.screen == null` and `mc.getOverlay() == null` to the world-readiness
+condition before planning starts. It changes no gesture, fixture content,
+assertion or outcome criterion. Reuse must verify the source artifact identity
+and ZIP checksum, the exact candidate bytes, and the permitted one-line
+readiness difference. Imported candidate JSON, logs and original captures keep
+their actual run `46817007341` and diagnostic commit `aab2163ac18334ac9445c565c059b75c6fac90cd`;
+they must not be relabeled as captures or tests from the continuation. New
+legacy evidence will identify its own run and commit in the consolidated batch.
+
+This completed candidate fixture still uses a disposable **integrated server**,
+not the full Unyielding pack or the separately tested dedicated server. Original
+Accessories variant selection uses the native server-opening API, while the
+gestures inside it are physical. Storage withdrawal/deposit drag and tablet
+views, proprietary currency/locked/ghost menus, complete equipment integration,
+and absent recipe-overlay integrations are unverified here. Earlier dedicated,
+latency, overlay and headless evidence retains its original scope and identity.
+
 ## Two isolated launches
 
 Preparation creates fresh `parity-harness/run-candidate` and
 `parity-harness/run-legacy` directories. It refuses to reuse a nonempty runtime.
 Both use the synthetic fixture username `FlowParityCI`, fresh worlds, the same
 sanitized input defaults, and the same native-mod JAR hashes.
+When completed candidate evidence is reused, only the legacy client is launched
+again; the candidate's original separate runtime remains identified by its
+recorded source run.
 
 | Fixture | Input controllers loaded | Input controllers excluded |
 | --- | --- | --- |

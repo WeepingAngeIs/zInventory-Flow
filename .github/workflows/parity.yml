@@ -32,21 +32,19 @@ jobs:
       - name: Compile only the disposable diagnostic driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
+      - name: Retain the completed packaged candidate observations unchanged
+        id: candidate_reuse
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/reuse_parity_candidate.py
       - name: Hosted display and physical input
         id: display
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Actual packaged Inventory Flow client launch
-        id: candidate
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          ALSOFT_DRIVERS: 'null'
-        run: |
-          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' bash scripts/run_parity_client.sh candidate
       - name: Four legacy input mods in a separate client launch
         id: legacy
-        if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
+        if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.candidate_reuse.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'

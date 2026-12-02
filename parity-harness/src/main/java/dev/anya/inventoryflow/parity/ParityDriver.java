@@ -147,7 +147,7 @@ public final class ParityDriver {
             if (!planned) {
                 if (now - worldRequestedAt >= WORLD_WAIT_LIMIT_MS) throw new IllegalStateException(
                         "World readiness exceeded 180 seconds; screen=" + screenName() + "; overlay=" + overlayName(mc));
-                if (mc.player == null || mc.level == null || mc.getSingleplayerServer() == null || mc.player.tickCount < 60) return;
+                if (mc.player == null || mc.level == null || mc.getSingleplayerServer() == null || mc.player.tickCount < 60 || mc.screen != null || mc.getOverlay() != null) return;
                 require(mc.getUser().getName().equals("FlowParityCI"), "Unexpected fixture username");
                 require(mc.gameMode != null && !mc.gameMode.hasInfiniteItems(), "Parity must run in survival");
                 playerId = mc.player.getUUID();
