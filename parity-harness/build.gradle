@@ -16,6 +16,12 @@ neoForge {
             systemProperty 'flowparity.variant', 'candidate'
             systemProperty 'flowparity.remainingGuards', providers.gradleProperty('remainingNativeGuards').getOrElse('false')
             systemProperty 'flowparity.nativeDedicated', providers.gradleProperty('nativeDedicated').getOrElse('false')
+            // The pinned owo release defaults dev launches to debug-only network
+            // registration. Match its normal production client mode; do not set
+            // a handshake override or change the stock dedicated server.
+            if (providers.gradleProperty('nativeDedicated').getOrElse('false') == 'true') {
+                systemProperty 'owo.debug', 'false'
+            }
             systemProperty 'flowparity.evidence', project.file('../parity-evidence').absolutePath
         }
         legacyClient {

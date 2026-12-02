@@ -17,11 +17,11 @@ from prepare_parity_fixtures import (
 )
 from resume_native_guards import SOURCE_RUN, SOURCE_COMMIT, SOURCE_ARTIFACT, JAR, JAR_SHA256, JAR_SIZE
 
-RETAINED_RUN = 46849079845
-RETAINED_COMMIT = "76c658e430ef9a35c49763b1edf7b0af8f7e0a16"
-RETAINED_ARTIFACT = 15587104362
-RETAINED_SIZE = 7263113
-RETAINED_SHA256 = "2bff829633020c89ee905ec6786e15fc7536678c375e32a4cdcc735d3a93f325"
+RETAINED_RUN = 46867223492
+RETAINED_COMMIT = "0ab8787c935238cec986753e4ccb46d0bcc67e3b"
+RETAINED_ARTIFACT = 15596569304
+RETAINED_SIZE = 8177934
+RETAINED_SHA256 = "370bffe07d5baaf9c032c01f92394283a6ad9ac20b323da898a1928a5894d77b"
 CASE = "accessories-experimental-protected-slot-crossing"
 ALLOWED = {
     ".github/workflows/parity.yml", "parity-harness/build.gradle",
@@ -71,7 +71,7 @@ def main() -> int:
         require(bool(token), "github_token_missing")
         run = api_json(REPOSITORY, f"actions/runs/{RETAINED_RUN}", token)
         require(run.get("head_sha") == RETAINED_COMMIT and run.get("head_branch") == BRANCH
-                and run.get("status") == "completed" and run.get("conclusion") == "success", "retained_run_changed")
+                and run.get("status") == "completed" and run.get("conclusion") == "failure", "retained_run_changed")
         artifact = api_json(REPOSITORY, f"actions/artifacts/{RETAINED_ARTIFACT}", token)
         require(artifact.get("expired") is False and artifact.get("size_in_bytes") == RETAINED_SIZE
                 and artifact.get("digest") == "sha256:" + RETAINED_SHA256
@@ -81,15 +81,26 @@ def main() -> int:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = checked_members(archive)
             files = [name for name, entry in members.items() if not entry.is_dir()]
-            require(len(files) == 244, "retained_file_count_changed")
-            summary = json.loads(archive.read("native-guard-summary.json"))
-            require(summary.get("status") == "scoped_followup_passed" and summary.get("integrity_issues") == []
-                    and len(summary.get("closed_six_gap_targets", [])) == 6
-                    and len(summary.get("original_captures", [])) == 80, "retained_summary_changed")
+            require(len(files) == 266, "retained_file_count_changed")
+            summary = json.loads(archive.read("native-dedicated-summary.json"))
+            completed = json.loads(archive.read("prior/native-guard-summary.json"))
+            failed = json.loads(archive.read("candidate/result.json"))
+            require(completed.get("status") == "scoped_followup_passed" and completed.get("integrity_issues") == []
+                    and len(completed.get("closed_six_gap_targets", [])) == 6
+                    and len(completed.get("original_captures", [])) == 80, "completed_summary_changed")
+            require(summary.get("status") == "incomplete" and len(summary.get("original_captures", [])) == 81
+                    and failed.get("status") == "infrastructure_failed"
+                    and failed.get("failed_stage") == "connect-unchanged-native-dedicated-server"
+                    and failed.get("scenario_results") == [], "unexpected_previous_dedicated_failure")
+            chain = json.loads(archive.read("native-resume.json"))
+            require(chain.get("status") == "verified_reused" and len(chain.get("original_files", [])) == 244,
+                    "retained_evidence_chain_changed")
+            for item in chain["original_files"]:
+                require(sha256(archive.read(item["file"])) == item["sha256"], "retained_original_changed")
             for shot in summary["original_captures"]:
                 require(shot.get("original_unedited") is True and sha256(archive.read(shot["file"])) == shot["sha256"],
                         "retained_capture_changed")
-            integrated = json.loads(archive.read("prior/candidate/result.json"))
+            integrated = json.loads(archive.read("prior/prior/candidate/result.json"))
             row = next(r for r in integrated["scenario_results"] if r["id"] == CASE)
             require(str(integrated["actual_run"]) == "46846640100"
                     and integrated["commit"] == "e3c915fa208f6a5704c8cd566a77a7c5a0069135"
@@ -151,6 +162,7 @@ def main() -> int:
             "actions_run": os.environ["GITHUB_RUN_ID"],
             "run": f"https://github.com/{REPOSITORY}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
             "scope": "One physical native protected-slot gather against an unchanged dedicated NeoForge server",
+            "client_launch_difference": "owo.debug=false matches the pinned library's production registration; no handshake property override",
             "candidate_commit": SOURCE_COMMIT, "candidate_reused": True, "candidate_rebuilt": False,
             "fixtures": metadata, "variants": {"candidate": profile},
             "server_packages": [p for p in profile["mods"] if p["mod_id"] != "inventoryflow"],
@@ -161,11 +173,12 @@ def main() -> int:
         }
         write_json(evidence / "fixture-provenance.json", fixture)
         manifest.update({"status": "verified_reused", "candidate_sha256": JAR_SHA256,
-                         "retained_completed_candidate_observations": 27, "retained_original_captures": 80,
-                         "comparison_result": "prior/prior/candidate/result.json",
+                         "retained_completed_candidate_observations": 27, "retained_original_captures": 81,
+                         "retained_join_failure": "46867223492: development owo handshake_off channel mismatch; no gesture ran",
+                         "comparison_result": "prior/prior/prior/candidate/result.json",
                          "comparison_run": 46846640100, "comparison_case": CASE})
         write_json(evidence / "native-resume.json", manifest)
-        print("Reused exact beta.2 and all 244 original evidence files. Prepared one native dedicated protected-slot case.")
+        print("Reused exact beta.2 and all 266 original files, including the failed join. Prepared the still-unfinished dedicated gesture with normal owo client production registration.")
         return 0
     except Exception as error:
         reason = str(error) if isinstance(error, FixtureBlocked) else type(error).__name__

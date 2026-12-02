@@ -28,6 +28,7 @@ from prepare_parity_fixtures import BRANCH, REPOSITORY, FixtureBlocked, fetch, r
 VERSION = "21.1.249"
 PLAYER = "FlowParityCI"
 INSTALLER = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{VERSION}/neoforge-{VERSION}-installer.jar"
+INSTALLER_SHA256 = "d88b448eab73cd65bdf1720844a4828262de30a15fc71bd04dd81acc61c5399a"
 REQUESTS = ("setup", "before-open", "after-close", "after-resync")
 STOPPING = False
 
@@ -124,7 +125,7 @@ def main() -> int:
         checksum = fetch(INSTALLER + ".sha256", limit=512).decode("ascii").strip().split()[0]
         require(bool(re.fullmatch(r"[a-fA-F0-9]{64}", checksum)), "official_installer_checksum_unavailable")
         data = fetch(INSTALLER)
-        require(sha256(data) == checksum.lower(), "official_installer_hash_mismatch")
+        require(sha256(data) == checksum.lower() == INSTALLER_SHA256, "official_installer_hash_mismatch")
         with zipfile.ZipFile(io.BytesIO(data)) as jar:
             profile = json.loads(jar.read("install_profile.json"))
             require(profile.get("minecraft") == "1.21.1", "installer_minecraft_version_changed")

@@ -33,21 +33,22 @@ def main() -> int:
     reuse = read('native-resume.json')
     check(reuse.get('status') == 'verified_reused', 'Original candidate/evidence reuse not verified')
     originals = reuse.get('original_files', [])
-    check(len(originals) == 244, 'Retained original file set differs')
+    check(len(originals) == 266, 'Retained original file set differs')
     for item in originals:
         path = root / item['file']
         check(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == item['sha256'],
               'Retained file changed: ' + item['file'])
-    retained = read('prior/native-guard-summary.json')
-    check(retained.get('status') == 'scoped_followup_passed' and retained.get('integrity_issues') == [],
-          'Retained scoped result differs')
+    retained = read('prior/native-dedicated-summary.json')
+    completed = read('prior/prior/native-guard-summary.json')
+    check(retained.get('status') == 'incomplete' and completed.get('status') == 'scoped_followup_passed'
+          and completed.get('integrity_issues') == [], 'Retained original result status differs')
     for item in retained.get('original_captures', []):
         shot = {**item, 'file': 'prior/' + item['file'], 'reused': True}
         path = root / shot['file']
         check(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == shot['sha256'],
               'Retained capture changed: ' + shot['file'])
         images.append(shot)
-    check(len(images) == 80, 'Expected 80 retained original captures')
+    check(len(images) == 81, 'Expected 80 completed-batch originals and one failed-join capture')
     fixture = read('fixture-provenance.json')
     product = root / 'jar' / JAR
     check(product.is_file() and product.stat().st_size == JAR_SIZE
@@ -70,6 +71,8 @@ def main() -> int:
     check(len(rows) == 1 and rows[0].get('id') == CASE if rows else False, 'One required native case not completed')
     row = rows[0] if rows else {}
     outcome = row.get('outcome', {})
+    check(outcome.get('owo_runtime_debug') is False and outcome.get('owo_debug_launch_property') == 'false'
+          and outcome.get('owo_handshake_override') == 'unset', 'Normal owo production client mode not proven')
     required = ('physical_button_held', 'native_protected_slots_unchanged', 'native_mirror_component_totals_equal',
                 'server_component_totals_equal', 'server_protected_slots_unchanged',
                 'physical_chest_and_cube_unchanged', 'no_ground_item_created',
@@ -109,7 +112,7 @@ def main() -> int:
           and server.get('server_packages') == fixture.get('server_packages'), 'Unapproved server mod set')
     check(server.get('minecraft') == '1.21.1' and server.get('neoforge') == '21.1.249'
           and server.get('java_major') == 21, 'Dedicated runtime mismatch')
-    integrated = read('prior/prior/candidate/result.json')
+    integrated = read('prior/prior/prior/candidate/result.json')
     baseline = next((r for r in integrated.get('scenario_results', []) if r.get('id') == CASE), {})
     check(str(integrated.get('actual_run')) == '46846640100' and baseline.get('protected_unchanged') is True
           and baseline.get('conservation_passed') is True and baseline.get('outcome', {}).get('guard_observed') is True
@@ -141,6 +144,7 @@ def main() -> int:
         'Native cursor/crafting state is observed in the real client; authoritative full item/component conservation is checked through unmodified server console inventory reads after close and native reopen.',
         'Synthetic setup uses ordinary operator commands; measured gestures and crafting placement use physical X11 input. No product/diagnostic server mod or server binary patch.',
         'No new artificial latency injection, legacy launch, integrated matrix, headless test or movement test. Retained evidence keeps its original run and scope; headless checks have no screenshot.',
+        'The first dedicated join failed because the development client enabled owo debug registration while the stock server used production defaults. The continuation uses the pinned library supported owo.debug=false setting only on the client, with no handshake override; the original failed join is retained.',
         'Exact installed live bytes, full-pack overlays, remote/tablet Storage and other unsupported native slots remain unverified. Keep all four old mods; no removal clearance.',
     ]
     summary = {
@@ -151,9 +155,10 @@ def main() -> int:
                       'source_commit': SOURCE_COMMIT, 'build_run': SOURCE_RUN},
         'candidate_rebuilt': False, 'case': row, 'server': server,
         'retained_integrated_comparison': {'run': 46846640100,
-            'commit': 'e3c915fa208f6a5704c8cd566a77a7c5a0069135', 'file': 'prior/prior/candidate/result.json',
+            'commit': 'e3c915fa208f6a5704c8cd566a77a7c5a0069135', 'file': 'prior/prior/prior/candidate/result.json',
             'case': baseline, 'matrix_reexecuted': False},
-        'retained_original_files': len(originals), 'retained_original_captures': 80,
+        'retained_original_files': len(originals), 'retained_original_captures': 81,
+        'retained_failed_join_run': 46867223492,
         'original_captures': images, 'integrity_issues': issues, 'limitations': limitations,
         'full_pack_parity': False, 'removal_clearance': False,
     }

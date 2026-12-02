@@ -86,6 +86,8 @@ final class NativeDedicatedDriver {
             if (!initialized) initialize();
             ticks++;
             require(System.currentTimeMillis() - started < 720_000, "Native dedicated client deadline exceeded");
+            require(!screenName().endsWith("ModMismatchDisconnectedScreen") && !screenName().endsWith(".DisconnectedScreen"),
+                    "Dedicated connection rejected; inspect original disconnect capture and native network logs");
             progress(false);
             if (index == STEPS.size()) { complete = true; finish(null); return; }
             Step step = STEPS.get(index);
@@ -116,6 +118,15 @@ final class NativeDedicatedDriver {
         Files.createDirectories(output.resolve("snapshots"));
         run = System.getenv("GITHUB_RUN_ID"); commit = System.getenv("GITHUB_SHA");
         identity = ParityProvenance.capture("candidate");
+        boolean owoDebug = Class.forName("io.wispforest.owo.Owo").getField("DEBUG").getBoolean(null);
+        require(!owoDebug && "false".equals(System.getProperty("owo.debug")),
+                "Dedicated native fixture requires the pinned owo production debug setting");
+        require(System.getProperty("owo.handshake.enabled") == null && System.getProperty("owo.handshake.disable") == null
+                && System.getProperty("owo.forceDisableDebug") == null, "Native handshake override is forbidden");
+        METRICS.put("owo_runtime_debug", owoDebug);
+        METRICS.put("owo_debug_launch_property", System.getProperty("owo.debug"));
+        METRICS.put("owo_handshake_override", "unset");
+        METRICS.put("native_network_mode", "Pinned owo production default through its supported debug setting; server untouched");
         JsonObject ready = read(evidence.resolve("server/server-ready.json"));
         require(ready.get("ready").getAsBoolean() && !ready.get("inventory_flow_installed").getAsBoolean()
                         && !ready.get("diagnostic_mod_installed").getAsBoolean()
