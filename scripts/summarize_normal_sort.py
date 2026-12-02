@@ -33,14 +33,19 @@ def main() -> int:
     reuse = read('normal-sort-reuse.json')
     check(reuse.get('status') == 'verified_reused_ui1_normal_sort', 'Original candidate/evidence reuse not verified')
     originals = reuse.get('original_files', [])
-    check(len(originals) == 458, 'Retained original file set differs')
+    check(len(originals) == 494, 'Retained original file set differs')
     for item in originals:
         path = root / item['file']
         check(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == item['sha256'],
               'Retained file changed: ' + item['file'])
-    retained = read('prior/native-distribution-summary.json')
-    completed = read('prior/prior/prior/prior/storage-dedicated-summary.json')
-    check(retained.get('status') == 'scoped_native_distribution_passed' and retained.get('integrity_issues') == []
+    retained = read('prior/normal-sort-summary.json')
+    prior_client = read('prior/candidate/result.json')
+    prior_native = read('prior/prior/native-distribution-summary.json')
+    completed = read('prior/prior/prior/prior/prior/storage-dedicated-summary.json')
+    check(retained.get('status') == 'incomplete'
+          and prior_client.get('failed_stage') == 'authoritative-closed-conservation'
+          and prior_client.get('error') == 'java.lang.IllegalStateException: Normal close did not return exactly the one protected crafting stone'
+          and prior_native.get('status') == 'scoped_native_distribution_passed' and prior_native.get('integrity_issues') == []
           and completed.get('status') == 'scoped_storage_dedicated_passed' and completed.get('integrity_issues') == [], 'Retained original result status differs')
     for item in retained.get('original_captures', []):
         shot = {**item, 'file': 'prior/' + item['file'], 'reused': True}
@@ -48,7 +53,7 @@ def main() -> int:
         check(path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == shot['sha256'],
               'Retained capture changed: ' + shot['file'])
         images.append(shot)
-    check(len(images) == 110, 'Expected 110 retained original captures')
+    check(len(images) == 114, 'Expected 114 retained original captures')
     fixture = read('fixture-provenance.json')
     product = root / 'jar' / JAR
     check(product.is_file() and product.stat().st_size == JAR_SIZE
@@ -82,14 +87,16 @@ def main() -> int:
                 'server_component_totals_equal', 'server_protected_slots_unchanged',
                 'physical_chest_and_cube_unchanged', 'no_ground_item_created',
                 'authoritative_before_client_match', 'authoritative_after_client_match',
-                'normal_crafting_returned_once', 'reopened_inventory_matches_server',
-                'sorted_main_preserved_after_reopen', 'cursor_and_crafting_empty_after_reopen',
+                'normal_crafting_returned_once', 'closed_inventory_matches_retained_attempt', 'reopened_inventory_matches_server',
+                'sorted_order_preserved_after_reopen', 'cursor_and_crafting_empty_after_reopen',
                 'physical_inputs_released', 'guard_observed', 'function_observed')
     for key in required:
         check(outcome.get(key) is True, 'Normal sort guard not established: ' + key)
     check(outcome.get('bounded_main_inventory_slots') == [9, 35] and outcome.get('sort_region_size') == 27
           and outcome.get('sorted_main_counts') == [20, 9, 1]
           and outcome.get('sorted_main_identities') == ['plain apples', 'differently named apples', 'stone']
+          and outcome.get('sorted_main_counts_after_reopen') == [20, 9, 2]
+          and outcome.get('crafting_return_merged_into_main_slot') == 11 and outcome.get('stone_count_after_close') == 2
           and outcome.get('operation_delta') == 1 and outcome.get('server_confirmed_clicks', 0) > 0
           and str(outcome.get('sort_completion_status', '')).startswith('Complete')
           and row.get('conservation_passed') is True and row.get('protected_unchanged') is True,
@@ -101,8 +108,14 @@ def main() -> int:
           and negative.get('physical_event_counts', {}).get('mouse_pressed') == 1
           and negative.get('physical_event_counts', {}).get('mouse_released') == 1,
           'Held-cursor physical negative control not established')
-    held_before = read('candidate/snapshots/sort-held-before.json')
-    held_after = read('candidate/snapshots/sort-held-refused.json')
+    check(outcome.get('held_cursor_negative_control_reused') is True
+          and outcome.get('held_cursor_negative_control_reexecuted') is False
+          and outcome.get('held_cursor_negative_control_run') == '46960065778'
+          and outcome.get('held_cursor_negative_control_commit') == '0fa09df18e4de655f4a998e60e831cebb5661903'
+          and negative == prior_client.get('observed_metrics', {}).get('held_cursor_negative_control'),
+          'Retained negative-control identity changed')
+    held_before = read('prior/candidate/snapshots/sort-held-before.json')
+    held_after = read('prior/candidate/snapshots/sort-held-refused.json')
     check(bool(held_before) and held_before == held_after, 'Held-cursor negative control changed exact snapshot')
     before_sort = read('candidate/snapshots/normal-before.json')
     after_sort = read('candidate/snapshots/normal-after-sort.json')
@@ -121,7 +134,11 @@ def main() -> int:
         check(len(before_inventory) == len(after_inventory) == 41
               and all(before_inventory[i] == after_inventory[i] for i in list(range(9)) + list(range(36, 41))),
               'Protected player inventory snapshot changed during sort')
-        check(after_inventory[9:36] == reopened['player_inventory'][9:36], 'Sorted region changed after reopen')
+        reopened_inventory = reopened['player_inventory']
+        check(all(after_inventory[i] == reopened_inventory[i] for i in range(9, 36) if i != 11)
+              and after_inventory[11] == '{count:1,id:"minecraft:stone"}'
+              and reopened_inventory[11] == '{count:2,id:"minecraft:stone"}',
+              'Reopened sorted region differs beyond the single normal crafting return')
     except (KeyError, TypeError, IndexError):
         issues.append('Missing exact normal-inventory slot snapshots')
     check(outcome.get('server_item_count_before') == outcome.get('server_item_count_after_close')
@@ -134,14 +151,14 @@ def main() -> int:
         events = [json.loads(line) for line in (root / 'candidate/events.jsonl').read_text().splitlines()]
         starts = [event['step'] for event in events if event.get('event') == 'step-start']
         check(starts.index('open-normal-inventory-physical-E')
-              < starts.index('physical-middle-click-with-held-cursor')
-              < starts.index('held-cursor-sort-refused')
+              < starts.index('reuse-recorded-held-cursor-negative-control')
               < starts.index('physical-middle-click-and-server-acknowledgements')
               < starts.index('record-normal-sort-after')
               < starts.index('authoritative-normal-reopen'), 'Physical normal-inventory sequence differs')
         clicks = [event for event in events if event.get('event') == 'mouse_pressed' and event.get('button') == 2]
-        check(len(clicks) == 2 and all(event.get('screen') == row.get('screen_class') for event in clicks),
-              'Expected one negative and one positive physical middle click')
+        check(len(clicks) == 1 and all(event.get('screen') == row.get('screen_class') for event in clicks)
+              and 'physical-middle-click-with-held-cursor' not in starts,
+              'Expected only the interrupted positive sort; passed negative guard must not rerun')
     except (OSError, ValueError, KeyError):
         issues.append('Missing physical normal-inventory middle-click sequence')
     counts = outcome.get('physical_event_counts', {})
@@ -214,12 +231,13 @@ def main() -> int:
                        'candidate_source_commit': SOURCE_COMMIT, 'reused': False, 'original_unedited': True,
                        'sha256': hashlib.sha256(data).hexdigest(), 'pixels': list(struct.unpack('>II', data[16:24])),
                        'status': 'Original dedicated case capture' if 'failure' not in item['file'] else 'Failure diagnostic'})
-    check({'candidate/screenshots/normal-before.png', 'candidate/screenshots/sort-held-refused.png',
+    check({'candidate/screenshots/normal-before.png',
            'candidate/screenshots/normal-after-sort.png', 'candidate/screenshots/normal-after-close.png',
            'candidate/screenshots/normal-after-reopen.png'}.issubset(seen),
-          'Required before/negative/after/close/reopen originals absent')
+          'Required current before/after/close/reopen originals absent')
     limitations = [
-        'One normal InventoryScreen middle-click sorting case on the exact external ui.1 package, with a held-cursor negative guard and authoritative close/reopen conservation.',
+        'One incomplete normal InventoryScreen sort/reopen case continued on exact external ui.1. The prior held-cursor guard is retained from run 46960065778 and not repeated.',
+        'The first attempt correctly sorted and conserved all items, then a diagnostic assertion expected the returned crafting stone in an empty hotbar slot. The actual unchanged server merged it into main slot 11. Only that expectation and the corresponding reopen accounting are corrected; product bytes are unchanged.',
         'Only the 27 ordinary main-player slots are sorted. Hotbar, equipment, offhand and populated crafting input/output remain protected during sorting.',
         'The existing approved 35-item fixture is rearranged through physical clicks to require both consolidation and registry-ID reordering; exact component identities remain distinct.',
         'Accessories sorting remains explicitly declined. Its custom/equipment semantics are not granted generic sorting by the audited drag adapter. Anya Storage owns its custom item actions.',
@@ -241,13 +259,17 @@ def main() -> int:
             'commit': '8e12ffb370a04637dd7768b6cd64a794b5a1971f',
             'file': reuse.get('comparison_result'), 'case': baseline, 'reexecuted': False,
             'comparison_scope': 'Same intended main-region ordering/consolidation; different candidate, item layout and connection scope'},
-        'retained_original_files': len(originals), 'retained_original_captures': 110,
+        'retained_original_files': len(originals), 'retained_original_captures': 114,
+        'interrupted_attempt': {'run': 46960065778, 'commit': '0fa09df18e4de655f4a998e60e831cebb5661903',
+            'artifact': 15648566173, 'result': 'prior/normal-sort-summary.json', 'original_workflow_status': 'failure',
+            'reason': 'Diagnostic assertion expected empty hotbar instead of observed vanilla crafting-stone merge'},
+        'held_cursor_guard_reexecuted': False,
         'settings_visual_matrix_reexecuted': False, 'storage_withdrawal_reexecuted': False,
         'ui1_settings_gather_reexecuted': False, 'ui1_native_distribution_reexecuted': False,
-        'ui1_distribution_result': 'prior/native-distribution-summary.json',
-        'ui1_settings_gather_result': 'prior/prior/ui-inventory-summary.json',
-        'settings_visual_result': 'prior/prior/prior/settings-ui-summary.json',
-        'storage_withdrawal_result': 'prior/prior/prior/prior/storage-dedicated-summary.json',
+        'ui1_distribution_result': 'prior/prior/native-distribution-summary.json',
+        'ui1_settings_gather_result': 'prior/prior/prior/ui-inventory-summary.json',
+        'settings_visual_result': 'prior/prior/prior/prior/settings-ui-summary.json',
+        'storage_withdrawal_result': 'prior/prior/prior/prior/prior/storage-dedicated-summary.json',
         'original_captures': images, 'integrity_issues': issues, 'limitations': limitations,
         'full_pack_parity': False, 'removal_clearance': False,
     }
@@ -257,7 +279,8 @@ def main() -> int:
         'Run: ' + run_url, 'Harness commit: ' + commit, 'Candidate source: ' + SOURCE_COMMIT,
         'Exact JAR: ' + JAR + ' (' + str(JAR_SIZE) + ' bytes)', 'JAR SHA-256: ' + JAR_SHA256, '',
         'One normal-player-inventory sort on Minecraft 1.21.1 / NeoForge 21.1.249 / Java 21, using an actual rendered client and approved dedicated fixture.',
-        'Required: one physical held-cursor middle click changes no state, followed by one physical empty-cursor sort that orders and consolidates only the 27 ordinary main slots.',
+        'Required: retain the passed physical held-cursor guard from run 46960065778 unchanged. In this continuation one physical empty-cursor sort orders and consolidates only the 27 ordinary main slots, then actually closes and reopens.',
+        'The original failed workflow remains recorded: its sorting and negative guard passed, but its close assertion expected the wrong return slot. The product is unchanged; the observed single crafting-stone merge is now accounted for.',
         'Required: all 35 items and seven component identities survive normal close/reopen; populated crafting output/input, equipment, offhand and hotbar are protected during sorting.',
         'Required: the server has no Inventory Flow or diagnostic mod and its binary/launch manifest is unchanged. Refer to status and integrity issues for whether these requirements were established.',
         'Original before/negative/after/close/reopen PNGs accompany physical events, exact component ledgers and authoritative server reads.', '',

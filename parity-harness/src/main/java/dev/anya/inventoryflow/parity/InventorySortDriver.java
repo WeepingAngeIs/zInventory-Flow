@@ -55,7 +55,6 @@ final class InventorySortDriver {
     private static final Map<String, Object> METRICS = new LinkedHashMap<>();
     private static Map<String, Object> identity;
     private static Map<String, Long> measuredInputs;
-    private static NativeView heldBefore;
     private static long beforeOperation;
     private static int maximumPlannedClicks;
     private static Path evidence, output;
@@ -224,36 +223,32 @@ final class InventorySortDriver {
             METRICS.put("sort_region_size", 27);
             METRICS.put("initial_main_region_unsorted", true);
         });
-        // Negative guard in the same case: a held real stack must not be sorted.
-        pointPlayer("negative-pick-up-eight-apples", 14);
-        delay("physical-held-cursor-setup", 35, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
-        verify("record-held-negative-baseline", () -> {
-            heldBefore = view();
-            require(heldBefore.cursor().is(Items.APPLE) && heldBefore.cursor().getCount() == 8,
-                    "Held-cursor negative baseline missing");
-            require(!busy(), "Pickup still active before negative control");
-            beforeOperation = operationNumber();
-            measuredInputs = new LinkedHashMap<>(INPUTS);
-            snapshot("sort-held-before", heldBefore);
+        // The original held-cursor guard passed. Retain its exact original
+        // records; this continuation retries only the incomplete sort/reopen case.
+        verify("reuse-recorded-held-cursor-negative-control", () -> {
+            JsonObject prior = read(evidence.resolve("prior/candidate/result.json"));
+            require(prior.get("actual_run").getAsString().equals("46960065778")
+                    && prior.get("commit").getAsString().equals("0fa09df18e4de655f4a998e60e831cebb5661903")
+                    && prior.get("failed_stage").getAsString().equals("authoritative-closed-conservation"),
+                    "Unexpected retained interrupted case");
+            JsonObject negative = prior.getAsJsonObject("observed_metrics").getAsJsonObject("held_cursor_negative_control");
+            require(negative.get("held_count").getAsInt() == 8 && negative.get("unchanged").getAsBoolean()
+                    && negative.get("operation_not_started").getAsBoolean()
+                    && negative.get("status").getAsString().equals("Place the held stack before sorting"),
+                    "Retained held-cursor guard was not established");
+            require(read(evidence.resolve("prior/candidate/snapshots/sort-held-before.json")).equals(
+                    read(evidence.resolve("prior/candidate/snapshots/sort-held-refused.json"))),
+                    "Retained negative snapshots differ");
+            JsonObject priorBefore = read(evidence.resolve("prior/candidate/snapshots/normal-before.json"));
+            JsonObject currentBefore = read(output.resolve("snapshots/normal-before.json"));
+            for (String key : List.of("player_inventory", "crafting_inputs", "crafting_output_preview", "cursor", "owned_component_totals"))
+                require(priorBefore.get(key).equals(currentBefore.get(key)), "Unsorted fixture changed from interrupted case: " + key);
+            METRICS.put("held_cursor_negative_control", negative);
+            METRICS.put("held_cursor_negative_control_reused", true);
+            METRICS.put("held_cursor_negative_control_run", "46960065778");
+            METRICS.put("held_cursor_negative_control_commit", "0fa09df18e4de655f4a998e60e831cebb5661903");
+            METRICS.put("held_cursor_negative_control_reexecuted", false);
         });
-        pointPlayer("held-negative-normal-slot", 10);
-        delay("physical-middle-click-with-held-cursor", 60, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_MIDDLE));
-        verify("held-cursor-sort-refused", () -> {
-            NativeView refused = view();
-            require(equalView(heldBefore, refused), "Held-cursor middle click changed item state");
-            require(operationNumber() == beforeOperation && !busy()
-                    && status().equals("Place the held stack before sorting"), "Held-cursor guard not observed");
-            Map<String, Long> delta = inputDelta();
-            require(delta.getOrDefault("mouse_pressed", 0L) == 1 && delta.getOrDefault("mouse_released", 0L) == 1,
-                    "Physical held-cursor middle click missing");
-            METRICS.put("held_cursor_negative_control", Map.of("held_count", 8, "unchanged", true,
-                    "operation_not_started", true, "status", status(), "physical_event_counts", delta));
-            snapshot("sort-held-refused", refused);
-            capture("sort-held-refused", "Physical middle click with eight held apples refused; all slot/component state unchanged");
-        });
-        pointPlayer("restore-held-apples-before-positive-sort", 14);
-        delay("physical-restore-held-stack", 35, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
-        verify("restored-exact-unsorted-baseline", () -> require(equalView(before, view()), "Negative-control cleanup changed baseline"));
         pointPlayer("middle-sort-target-in-bounded-main-region", 9);
         verify("record-sort-operation-boundary", () -> {
             require(!busy() && view().cursor().isEmpty(), "Sort must start idle with empty cursor");
@@ -321,9 +316,16 @@ final class InventorySortDriver {
             Map<Integer, CompoundTag> expected = new TreeMap<>();
             for (int i = 0; i < after.inventory().size(); i++) if (!after.inventory().get(i).isEmpty())
                 expected.put(i, stackTag(after.inventory().get(i)));
-            require(!expected.containsKey(1), "Expected crafting return slot was not empty");
-            expected.put(1, stackTag(before.craft().getFirst())); // Expected record only; no game state write.
-            require(expected.equals(authoritativeAfter), "Normal close did not return exactly the one protected crafting stone");
+            // Vanilla returns crafting through Inventory.add, which merges the
+            // stone into its compatible main stack before choosing an empty slot.
+            CompoundTag returnedStone = expected.get(11).copy();
+            require(returnedStone.getInt("count") == 1 && before.craft().getFirst().getCount() == 1,
+                    "Unexpected crafting-return baseline");
+            returnedStone.putInt("count", 2); // Expected record only; never assigned to a game inventory.
+            expected.put(11, returnedStone);
+            require(expected.equals(authoritativeAfter), "Normal close did not merge exactly the one returned crafting stone");
+            require(authoritativeAfter.equals(inventoryFromServer(read(evidence.resolve("prior/server/responses/03-after-close.json")))),
+                    "Closed inventory differs from the original interrupted case");
             for (int slot : List.of(0, 2, 39, 40)) require(java.util.Objects.equals(authoritativeBefore.get(slot), authoritativeAfter.get(slot)),
                     "Protected occupied server slot changed: " + slot);
             require(serverBefore.get("chest_snbt").getAsString().equals(serverAfter.get("chest_snbt").getAsString())
@@ -337,6 +339,9 @@ final class InventorySortDriver {
             METRICS.put("no_ground_item_created", true);
             METRICS.put("authoritative_after_client_match", true);
             METRICS.put("normal_crafting_returned_once", true);
+            METRICS.put("crafting_return_merged_into_main_slot", 11);
+            METRICS.put("stone_count_after_close", 2);
+            METRICS.put("closed_inventory_matches_retained_attempt", true);
             METRICS.put("server_before_totals", printableTotals(totals(authoritativeBefore.values().stream().toList())));
             METRICS.put("server_after_totals", printableTotals(totals(authoritativeAfter.values().stream().toList())));
             METRICS.put("server_before_inventory", printableInventory(authoritativeBefore));
@@ -356,17 +361,23 @@ final class InventorySortDriver {
             NativeView reopened = view();
             require(reopened.cursor().isEmpty(), "Cursor survived inventory reopen");
             for (int i = 0; i <= 4; i++) require(container().getMenu().getSlot(i).getItem().isEmpty(), "Crafting survived close/reopen");
-            require(same(after.inventory().subList(9, 36), reopened.inventory().subList(9, 36)), "Sorted main inventory changed after reopen");
+            require(same(after.inventory().subList(9, 11), reopened.inventory().subList(9, 11))
+                    && same(after.inventory().subList(12, 36), reopened.inventory().subList(12, 36))
+                    && ItemStack.isSameItemSameComponents(after.inventory().get(11), reopened.inventory().get(11))
+                    && reopened.inventory().get(11).getCount() == 2
+                    && orderedAndMerged(reopened.inventory().subList(9, 36)),
+                    "Reopened main inventory differs after the single normal crafting return");
             require(serverResync.get("ground_items_absent").getAsBoolean(), "Ground item appeared after reopen");
             METRICS.put("reopened_inventory_matches_server", true);
-            METRICS.put("sorted_main_preserved_after_reopen", true);
+            METRICS.put("sorted_order_preserved_after_reopen", true);
             METRICS.put("cursor_and_crafting_empty_after_reopen", true);
+            METRICS.put("sorted_main_counts_after_reopen", List.of(20, 9, 2));
             METRICS.put("server_item_count_after_reopen", inventoryFromServer(serverResync).values().stream().mapToInt(t -> t.getInt("count")).sum());
             METRICS.put("server_reopened_inventory", printableInventory(inventoryFromServer(serverResync)));
             METRICS.put("server_inventory_flow_installed", false);
             METRICS.put("server_diagnostic_mod_installed", false);
             snapshot("normal-after-reopen", reopened);
-            capture("normal-after-reopen", "Actual normal inventory reopened: exact sorted stacks unchanged, empty crafting/cursor, all items reconciled against dedicated server");
+            capture("normal-after-reopen", "Actual normal inventory reopened: apples 20 and named nine, stone two after normal crafting return; empty crafting/cursor; authoritative inventory matches");
         });
         close("final-normal-close");
         verify("final-physical-release-and-result", () -> {
@@ -629,13 +640,15 @@ final class InventorySortDriver {
         value.put("supplemental_captures", CAPTURES); value.put("input_method", "physical_x11");
         value.put("server", "Separate unchanged approved NeoForge dedicated server; no Inventory Flow or diagnostic server mod");
         value.put("integrated_server", false); value.put("full_pack_parity", false); value.put("removal_clearance", false);
-        value.put("scope", "One exact ui.1 physical middle-click sort in the ordinary player inventory, with held-cursor refusal, populated protected slots and authoritative close/reopen conservation");
+        value.put("scope", "One exact ui.1 physical middle-click sort in the ordinary player inventory, with the retained held-cursor refusal, populated protected slots and authoritative close/reopen conservation");
         value.put("normal_inventory_sort", true);
         value.put("ui_inventory_regression", false); value.put("native_distribution", false);
         value.put("limitations", List.of(
                 "No Accessories or Storage sort is enabled or invoked; their native custom slots remain outside generic sorting",
                 "The complete Unyielding pack, legacy relaunch, new latency injection and new headless checks are outside this check",
                 "Approved Accessories and Anya Storage remain loaded; their menus and previously passing gestures are not repeated",
+                "The held-cursor negative control is retained from run 46960065778 and not reexecuted; only the incomplete sort/reopen case is retried",
+                "The earlier close assertion incorrectly expected an empty hotbar destination; observed vanilla crafting return merges into the main stone stack",
                 "Console setup uses only approved synthetic items; all later queries are read-only and measured actions use physical XTEST input",
                 "Public product getters observe operation status only; no direct sortAt call, game inventory write or driver-generated packet",
                 "Previously completed inventory/native/integrated/legacy/headless evidence retains its exact original run and candidate"));

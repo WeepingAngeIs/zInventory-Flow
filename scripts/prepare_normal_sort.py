@@ -21,11 +21,11 @@ SOURCE_ARTIFACT = 15637987463
 JAR = "inventory-flow-neoforge-1.21.1-0.1.0-beta.2-ui.1.jar"
 JAR_SHA256 = "eb600446b5c29c95ab22acc24646d002ef24a7899cf4ea7835a5712285b88956"
 JAR_SIZE = 89010
-RETAINED_RUN = 46954914488
-RETAINED_COMMIT = "6d1db5c08b509fe548810616aa6f6590239e5abf"
-RETAINED_ARTIFACT = 15646577136
-RETAINED_SIZE = 11664746
-RETAINED_SHA256 = "0208a956f8ef76ba95a9a10e61824780a52e6b49d4570d947ec8dfd6ea3ffcd9"
+RETAINED_RUN = 46960065778
+RETAINED_COMMIT = "0fa09df18e4de655f4a998e60e831cebb5661903"
+RETAINED_ARTIFACT = 15648566173
+RETAINED_SIZE = 12173949
+RETAINED_SHA256 = "d2844e5dbd130d4bebf96b36dbac04107b539d9ce7082e22b6b63fcf92c28171"
 CASE = "ui1-normal-inventory-middle-sort"
 BASELINE_CASE = "inventory-middle-click-sort"
 BASELINE_RUN = 46842852072
@@ -59,6 +59,7 @@ def main() -> int:
         "previous_vanilla_dedicated_reexecuted": False, "new_native_dedicated_case": CASE,
         "settings_visual_matrix_reexecuted": False, "storage_withdrawal_reexecuted": False,
         "ui1_settings_gather_reexecuted": False, "ui1_native_distribution_reexecuted": False,
+        "held_cursor_guard_reexecuted": False, "continuation_reason": "Correct only the observed crafting-return expectation; retain the completed negative control",
         "original_files": [], "originals_modified": False, "full_pack_parity": False, "removal_clearance": False,
     }
     try:
@@ -86,7 +87,7 @@ def main() -> int:
         require(bool(token), "github_token_missing")
         run = api_json(REPOSITORY, f"actions/runs/{RETAINED_RUN}", token)
         require(run.get("head_sha") == RETAINED_COMMIT and run.get("head_branch") == BRANCH
-                and run.get("status") == "completed" and run.get("conclusion") == "success", "retained_run_changed")
+                and run.get("status") == "completed" and run.get("conclusion") == "failure", "retained_run_changed")
         artifact = api_json(REPOSITORY, f"actions/artifacts/{RETAINED_ARTIFACT}", token)
         require(artifact.get("expired") is False and artifact.get("size_in_bytes") == RETAINED_SIZE
                 and artifact.get("digest") == "sha256:" + RETAINED_SHA256
@@ -96,21 +97,30 @@ def main() -> int:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = checked_members(archive)
             files = [name for name, entry in members.items() if not entry.is_dir()]
-            require(len(files) == 458, "retained_file_count_changed")
-            summary = json.loads(archive.read("native-distribution-summary.json"))
-            require(summary.get("status") == "scoped_native_distribution_passed"
-                    and summary.get("integrity_issues") == []
-                    and len(summary.get("original_captures", [])) == 110
+            require(len(files) == 494, "retained_file_count_changed")
+            summary = json.loads(archive.read("normal-sort-summary.json"))
+            require(summary.get("status") == "incomplete"
+                    and len(summary.get("original_captures", [])) == 114
                     and summary.get("assembly_commit") == RETAINED_COMMIT
                     and summary.get("assembly_run") == f"https://github.com/{REPOSITORY}/actions/runs/{RETAINED_RUN}"
                     and summary.get("candidate", {}).get("sha256") == JAR_SHA256,
-                    "retained_ui1_distribution_result_changed")
-            prior_case = summary.get("case", {})
-            require(prior_case.get("id") == "ui1-accessories-dedicated-right-distribution"
-                    and prior_case.get("conservation_passed") is True and prior_case.get("protected_unchanged") is True,
-                    "retained_ui1_distribution_not_passed")
-            chain = json.loads(archive.read("native-distribution-reuse.json"))
-            require(chain.get("status") == "verified_reused_ui1_distribution" and len(chain.get("original_files", [])) == 421,
+                    "retained_interrupted_sort_result_changed")
+            interrupted = json.loads(archive.read("candidate/result.json"))
+            observed = interrupted.get("observed_metrics", {})
+            require(interrupted.get("status") == "infrastructure_failed"
+                    and interrupted.get("failed_stage") == "authoritative-closed-conservation"
+                    and interrupted.get("error") == "java.lang.IllegalStateException: Normal close did not return exactly the one protected crafting stone"
+                    and observed.get("server_confirmed_clicks") == 12
+                    and observed.get("owned_component_totals_equal") is True
+                    and observed.get("protected_slots_unchanged_during_sort") is True
+                    and observed.get("sorted_main_counts") == [20, 9, 1]
+                    and observed.get("held_cursor_negative_control", {}).get("unchanged") is True,
+                    "retained_failure_not_the_confirmed_diagnostic_expectation")
+            require(json.loads(archive.read("candidate/snapshots/sort-held-before.json"))
+                    == json.loads(archive.read("candidate/snapshots/sort-held-refused.json")),
+                    "retained_negative_control_changed")
+            chain = json.loads(archive.read("normal-sort-reuse.json"))
+            require(chain.get("status") == "verified_reused_ui1_normal_sort" and len(chain.get("original_files", [])) == 458,
                     "retained_evidence_chain_changed")
             for item in chain["original_files"]:
                 require(sha256(archive.read(item["file"])) == item["sha256"], "retained_original_changed")
@@ -136,7 +146,7 @@ def main() -> int:
                     and baseline.get("outcome", {}).get("region_changed") is True
                     and baseline.get("outcome", {}).get("cursor_empty") is True, "retained_sort_baseline_changed")
             manifest["comparison_result"] = "prior/" + baseline_file
-            storage = json.loads(archive.read("prior/prior/prior/storage-dedicated-summary.json"))
+            storage = json.loads(archive.read("prior/prior/prior/prior/storage-dedicated-summary.json"))
             require(storage.get("status") == "scoped_storage_dedicated_passed"
                     and storage.get("integrity_issues") == [], "latest_storage_result_changed")
             prior = json.loads(archive.read("fixture-provenance.json"))
@@ -195,7 +205,7 @@ def main() -> int:
             "run": f"https://github.com/{REPOSITORY}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
             "scope": "One physical middle-click sort in normal InventoryScreen with exact ui.1 and unchanged approved dedicated fixture",
             "settings_ui_only": False, "ui_inventory_regression": False, "native_distribution": False, "normal_inventory_sort": True,
-            "jar_equivalence": "prior/prior/prior/jar-equivalence.json",
+            "jar_equivalence": "prior/prior/prior/prior/jar-equivalence.json",
             "client_launch_difference": "owo.debug=false matches the pinned library's production registration; no handshake property override",
             "candidate_commit": SOURCE_COMMIT, "candidate_reused": True, "candidate_rebuilt": False,
             "fixtures": metadata, "variants": {"candidate": profile},
@@ -207,15 +217,16 @@ def main() -> int:
         }
         write_json(evidence / "fixture-provenance.json", fixture)
         manifest.update({"status": "verified_reused_ui1_normal_sort", "candidate_sha256": JAR_SHA256,
-                         "retained_original_captures": 110, "retained_original_files": 458,
+                         "retained_original_captures": 114, "retained_original_files": 494,
                          "comparison_run": BASELINE_RUN, "comparison_case": BASELINE_CASE,
-                         "ui1_distribution_result": "prior/native-distribution-summary.json",
-                         "ui1_gather_result": "prior/prior/ui-inventory-summary.json",
-                         "settings_ui_result": "prior/prior/prior/settings-ui-summary.json",
-                         "latest_storage_result": "prior/prior/prior/prior/storage-dedicated-summary.json",
-                         "same_ui1_normal_sort_previously_tested": False})
+                         "interrupted_sort_result": "prior/normal-sort-summary.json",
+                         "ui1_distribution_result": "prior/prior/native-distribution-summary.json",
+                         "ui1_gather_result": "prior/prior/prior/ui-inventory-summary.json",
+                         "settings_ui_result": "prior/prior/prior/prior/settings-ui-summary.json",
+                         "latest_storage_result": "prior/prior/prior/prior/prior/storage-dedicated-summary.json",
+                         "same_ui1_normal_sort_previously_completed": False})
         write_json(evidence / "normal-sort-reuse.json", manifest)
-        print("Reused exact 89,010-byte ui.1 and all 458 prior files / 110 original PNGs. Prepared one connected normal-inventory middle-click sort; no rebuild or completed matrix rerun.")
+        print("Reused exact 89,010-byte ui.1 and all 494 prior files / 114 original PNGs. Continue only the incomplete normal sort/reopen case; retain the passed negative control; no rebuild or completed matrix rerun.")
         return 0
     except Exception as error:
         reason = str(error) if isinstance(error, FixtureBlocked) else type(error).__name__
