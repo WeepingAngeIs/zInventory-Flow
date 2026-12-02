@@ -1,4 +1,4 @@
-name: Inventory Flow native Storage dedicated withdrawal
+name: Inventory Flow compact settings UI
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      FLOWPARITY_NATIVE_STORAGE: 'true'
+      FLOWPARITY_SETTINGS_UI: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,12 +28,15 @@ jobs:
         with:
           gradle-version: '8.14.3'
           cache-read-only: false
-      - name: Retain exact candidate and all completed evidence; prepare one Storage case
+      - name: Package the scoped settings-only candidate
+        id: product
+        run: gradle --no-daemon jar
+      - name: Prove non-UI bytes unchanged and retain all completed evidence
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_storage_dedicated.py
-      - name: Compile only the separate disposable diagnostic driver
+        run: python3 scripts/prepare_settings_ui.py
+      - name: Compile the separate disposable UI driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
       - name: Hosted display and physical input
@@ -41,23 +44,23 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Native one-item Storage withdrawal against unchanged dedicated server
+      - name: Render actual packaged UI at normal and compact scales
         id: candidate
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
           ORG_GRADLE_PROJECT_nativeDedicated: 'true'
-          ORG_GRADLE_PROJECT_storageDedicated: 'true'
+          ORG_GRADLE_PROJECT_settingsUi: 'true'
         run: bash scripts/run_native_dedicated.sh
-      - name: Check Storage counts through close and reopen; retain all earlier originals
+      - name: Gate original captures, physical controls, visible world and preserved inventory
         if: always()
-        run: python3 scripts/summarize_storage_dedicated.py
+        run: python3 scripts/summarize_settings_ui.py
       - name: One consolidated original-evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: inventory-flow-storage-dedicated-${{ github.sha }}
+          name: inventory-flow-settings-ui-${{ github.sha }}
           path: parity-evidence/
           if-no-files-found: warn
           retention-days: 30

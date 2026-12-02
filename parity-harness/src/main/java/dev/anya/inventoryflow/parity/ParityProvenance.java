@@ -144,8 +144,22 @@ final class ParityProvenance {
             Map<String, Object> candidate = records.get("inventoryflow");
             JsonObject deliverable = fixture.getAsJsonObject("candidate_deliverable");
             String sourceCommit = System.getenv("GITHUB_SHA"), sourceRun = System.getenv("GITHUB_RUN_ID");
-            boolean remaining = Boolean.getBoolean("flowparity.remainingGuards")
-                    || Boolean.getBoolean("flowparity.nativeDedicated");
+            boolean settingsUi = Boolean.getBoolean("flowparity.settingsUi");
+            boolean remaining = !settingsUi && (Boolean.getBoolean("flowparity.remainingGuards")
+                    || Boolean.getBoolean("flowparity.nativeDedicated"));
+            if (settingsUi) {
+                require(fixture.get("settings_ui_only").getAsBoolean() && fixture.get("candidate_rebuilt").getAsBoolean()
+                        && !fixture.get("candidate_reused").getAsBoolean(), "UI audit must use its exact rebuilt packaged candidate");
+                JsonObject equivalence = JsonParser.parseString(Files.readString(evidence.resolve("jar-equivalence.json"))).getAsJsonObject();
+                require("only_owned_settings_and_version_changed".equals(equivalence.get("status").getAsString())
+                        && equivalence.get("all_non_ui_entries_identical").getAsBoolean()
+                        && candidate.get("sha256").equals(equivalence.get("current_sha256").getAsString()),
+                        "UI audit changed non-UI packaged bytes");
+                JsonObject reuse = JsonParser.parseString(Files.readString(evidence.resolve("settings-ui-reuse.json"))).getAsJsonObject();
+                require("verified_ui_only_rebuild".equals(reuse.get("status").getAsString())
+                        && sourceCommit.equals(reuse.get("assembly_commit").getAsString())
+                        && sourceRun.equals(reuse.get("assembly_run").getAsString()), "Retained gameplay evidence identity differs");
+            }
             if (remaining) {
                 sourceCommit = "8e12ffb370a04637dd7768b6cd64a794b5a1971f";
                 sourceRun = "46842852072";
@@ -165,8 +179,9 @@ final class ParityProvenance {
             require(sourceCommit.equals(fixture.get("candidate_commit").getAsString())
                             && sourceCommit.equals(deliverable.get("source_commit").getAsString())
                             && sourceRun.equals(deliverable.get("source_run_id").getAsString()), "Wrong hosted candidate provenance");
-            require((remaining || fixture.get("candidate_rebuilt").getAsBoolean()) && "0.1.0-beta.2".equals(candidate.get("version")),
-                    "Native parity requires the verified beta.2 candidate");
+            require((remaining || fixture.get("candidate_rebuilt").getAsBoolean())
+                    && (settingsUi ? "0.1.0-beta.2-ui.1" : "0.1.0-beta.2").equals(candidate.get("version")),
+                    "Unexpected packaged candidate version for this diagnostic scope");
             Path delivered = evidence.resolve(deliverable.get("path").getAsString()).toRealPath();
             require(delivered.getParent().equals(evidence.resolve("jar"))
                     && sha256(delivered).equals(candidate.get("sha256")), "Delivered and loaded physical JAR bytes differ");
@@ -178,6 +193,7 @@ final class ParityProvenance {
             packaged.put("candidate_commit", sourceCommit);
             packaged.put("candidate_build_run", sourceRun);
             packaged.put("candidate_artifact_scope", remaining ? "Unchanged original JAR from run 46842852072, artifact 15585439866"
+                    : settingsUi ? "This run's consolidated settings UI artifact; gameplay evidence retains original identities"
                     : "This run's consolidated native-parity evidence artifact");
             packaged.put("production_class", CANDIDATE_CLASS);
             result.put("packaged_candidate", packaged);

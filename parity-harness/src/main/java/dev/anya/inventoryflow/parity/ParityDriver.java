@@ -108,6 +108,7 @@ public final class ParityDriver {
                             Set<String> favorites, Map<String, Object> json) {}
 
     public ParityDriver() {
+        if (Boolean.getBoolean("flowparity.settingsUi")) { new SettingsUiDriver(); return; }
         if (Boolean.getBoolean("flowparity.nativeDedicated")) {
             if (Boolean.getBoolean("flowparity.storageDedicated")) new StorageDedicatedDriver();
             else new NativeDedicatedDriver();

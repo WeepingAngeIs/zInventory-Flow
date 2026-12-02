@@ -30,8 +30,10 @@ PLAYER = "FlowParityCI"
 INSTALLER = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{VERSION}/neoforge-{VERSION}-installer.jar"
 INSTALLER_SHA256 = "d88b448eab73cd65bdf1720844a4828262de30a15fc71bd04dd81acc61c5399a"
 STORAGE_CASE = os.environ.get("FLOWPARITY_NATIVE_STORAGE") == "true"
+SETTINGS_UI = os.environ.get("FLOWPARITY_SETTINGS_UI") == "true"
 REQUESTS = (("setup", "seed-storage", "before-open", "before-gesture", "after-gesture", "after-close", "after-resync")
-            if STORAGE_CASE else ("setup", "before-open", "after-close", "after-resync"))
+            if STORAGE_CASE else ("setup", "before-open", "after-close") if SETTINGS_UI
+            else ("setup", "before-open", "after-close", "after-resync"))
 STOPPING = False
 
 
@@ -122,7 +124,7 @@ def main() -> int:
         "native_binary_changes": False, "minimum_injected_latency_ms": 0,
         "full_pack_parity": False, "removal_clearance": False,
         "commit": os.environ["GITHUB_SHA"], "actual_run": os.environ["GITHUB_RUN_ID"],
-        "native_storage_case": STORAGE_CASE,
+        "native_storage_case": STORAGE_CASE, "settings_ui_only": SETTINGS_UI,
     }
     try:
         checksum = fetch(INSTALLER + ".sha256", limit=512).decode("ascii").strip().split()[0]
@@ -216,6 +218,13 @@ def main() -> int:
             f"item replace entity {PLAYER} inventory.3 with {named('apple', 'Different components must not gather')} 9",
             f"item replace entity {PLAYER} inventory.4 with minecraft:stone 2",
         ]
+        if SETTINGS_UI:
+            require(not STORAGE_CASE, "conflicting_fixture_modes")
+            # Recognizable world geometry for the transparency audit. These are
+            # vanilla blocks in this disposable world, not imported assets.
+            setup.append("fill -8 79 -8 8 79 8 minecraft:quartz_block")
+            for x, color in ((-7, "red"), (-4, "lime"), (-1, "blue"), (2, "yellow"), (5, "magenta")):
+                setup.append(f"fill {x} 80 -5 {x + 2} 85 -5 minecraft:{color}_concrete")
         if STORAGE_CASE:
             # The real player places the cube through its ordinary block item.
             # Native setPlacedBy establishes ownership; no owner/permission NBT is injected.

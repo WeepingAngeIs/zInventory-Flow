@@ -20,6 +20,8 @@ public final class FlowSettingsScreen extends Screen {
     private Page page = Page.CONTROLS;
     private int left;
     private int panelWidth;
+    private int top;
+    private int panelHeight;
     private int examplesScroll;
     private int screensScroll;
     private String status = "Saved automatically";
@@ -32,12 +34,14 @@ public final class FlowSettingsScreen extends Screen {
     @Override
     protected void init() {
         MovementController.releaseAll();
-        panelWidth = Math.min(420, width - 20);
+        panelWidth = Math.min(400, width - 48);
+        panelHeight = Math.min(254, height - 32);
         left = (width - panelWidth) / 2;
+        top = (height - panelHeight) / 2;
         int tabWidth = (panelWidth - 8) / 3;
         int x = left;
         for (Page option : Page.values()) {
-            Button tab = button(label(option), x, 30, tabWidth, () -> {
+            Button tab = button(label(option), x, top + 27, tabWidth, () -> {
                 page = option;
                 examplesScroll = 0;
                 rebuildWidgets();
@@ -49,7 +53,7 @@ public final class FlowSettingsScreen extends Screen {
         if (page == Page.CONTROLS) addControls();
         if (page == Page.SCREENS) addScreens();
 
-        int footerY = height - 27;
+        int footerY = top + panelHeight - 27;
         int third = (panelWidth - 8) / 3;
         button("Disable all", left, footerY, third, () -> {
             FlowConfig.disableAll();
@@ -66,24 +70,24 @@ public final class FlowSettingsScreen extends Screen {
         FlowConfig c = FlowConfig.get();
         int half = (panelWidth - 4) / 2;
         int right = left + half + 4;
-        button(toggle("Drag", c.dragEnabled), left, 59, half, () -> { c.dragEnabled = !c.dragEnabled; changed(); },
+        button(toggle("Drag", c.dragEnabled), left, top + 56, half, () -> { c.dragEnabled = !c.dragEnabled; changed(); },
                 "Hold left click to gather matching stacks; hold right click to place one per ordinary slot");
-        button(toggle("Wheel", c.scrollEnabled), right, 59, half, () -> { c.scrollEnabled = !c.scrollEnabled; changed(); },
+        button(toggle("Wheel", c.scrollEnabled), right, top + 56, half, () -> { c.scrollEnabled = !c.scrollEnabled; changed(); },
                 "Hover an ordinary slot: wheel down sends items, wheel up retrieves matching items");
-        button(toggle("Sort", c.sortEnabled), left, 82, half, () -> { c.sortEnabled = !c.sortEnabled; changed(); },
+        button(toggle("Sort", c.sortEnabled), left, top + 79, half, () -> { c.sortEnabled = !c.sortEnabled; changed(); },
                 "Sort only the supported region under the pointer; armor, outputs and custom slots are excluded");
-        button(toggle("Movement", c.movementEnabled), right, 82, half, () -> { c.movementEnabled = !c.movementEnabled; changed(); },
+        button(toggle("Movement", c.movementEnabled), right, top + 79, half, () -> { c.movementEnabled = !c.movementEnabled; changed(); },
                 "Optional movement in audited screens and native versions; stops for typing, focus loss and screen changes");
-        button(c.reverseScroll ? "Wheel: reversed" : "Wheel: pack direction", left, 105, half, () -> {
+        button(c.reverseScroll ? "Wheel: reversed" : "Wheel: pack direction", left, top + 102, half, () -> {
             c.reverseScroll = !c.reverseScroll; changed();
         }, "Pack direction: down sends away from the hovered slot; up retrieves into it");
-        button("Click spacing: " + c.intervalTicks + " ticks", right, 105, half, () -> {
+        button("Click spacing: " + c.intervalTicks + " ticks", right, top + 102, half, () -> {
             c.intervalTicks = c.intervalTicks >= 10 ? 3 : c.intervalTicks + 1; changed();
         }, "Minimum spacing between server-validated clicks; one tick is 1/20 second");
-        button("Wait limit: " + c.timeoutTicks / 20 + " sec", left, 128, half, () -> {
+        button("Wait limit: " + c.timeoutTicks / 20 + " sec", left, top + 125, half, () -> {
             c.timeoutTicks = c.timeoutTicks >= 400 ? 100 : c.timeoutTicks + 100; changed();
         }, "Stop a pending action if the server does not confirm it before this limit");
-        button("Remap keys...", right, 128, half, () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)),
+        button("Remap keys...", right, top + 125, half, () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)),
                 "Find the Inventory Flow category in Minecraft Controls to remap Sort and Settings");
     }
 
@@ -91,7 +95,7 @@ public final class FlowSettingsScreen extends Screen {
         FlowConfig c = FlowConfig.get();
         int controlWidth = 65;
         int labelWidth = panelWidth - controlWidth * 2 - 8;
-        int y = 60;
+        int y = top + 56;
         List<Map.Entry<String, String>> entries = new ArrayList<>(FlowConfig.SUPPORTED_SCREENS.entrySet());
         int visible = visibleScreens();
         screensScroll = Math.min(screensScroll, Math.max(0, entries.size() - visible));
@@ -115,15 +119,15 @@ public final class FlowSettingsScreen extends Screen {
             y += 25;
         }
         if (entries.size() > visible) {
-            button("Previous", left, height - 79, 74, () -> { screensScroll = Math.max(0, screensScroll - visible); rebuildWidgets(); },
+            button("Previous", left, top + panelHeight - 79, 74, () -> { screensScroll = Math.max(0, screensScroll - visible); rebuildWidgets(); },
                     "Previous supported screens").active = screensScroll > 0;
-            button("Next", left + panelWidth - 74, height - 79, 74,
+            button("Next", left + panelWidth - 74, top + panelHeight - 79, 74,
                     () -> { screensScroll = Math.min(entries.size() - visible, screensScroll + visible); rebuildWidgets(); },
                     "More supported screens").active = screensScroll + visible < entries.size();
         }
     }
 
-    private int visibleScreens() { return Math.max(1, (height - 147) / 25); }
+    private int visibleScreens() { return Math.max(1, (panelHeight - 147) / 25); }
 
     private Button button(String label, int x, int y, int w, Runnable action, String tooltip) {
         Button button = Button.builder(Component.literal(label), ignored -> action.run()).bounds(x, y, w, 20).build();
@@ -139,32 +143,42 @@ public final class FlowSettingsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // Screen.render invokes this before widgets. This opaque page needs no background blur.
-        g.fill(0, 0, width, height, 0xFF111525);
-        g.fill(left - 5, 25, left + panelWidth + 5, height - 33, 0xFF1C2238);
+        // Draw only local backing in-game. Do not invoke the full-screen
+        // blur/dim pass: the live world remains visible around and through us.
+        if (minecraft == null || minecraft.level == null) g.fill(0, 0, width, height, 0xFF111525);
+        int right = left + panelWidth + 8;
+        int bottom = top + panelHeight;
+        g.fill(left - 8, top, right, bottom, 0xB8111525);
+        g.fill(left - 8, top, right, top + 1, 0x809B8AB5);
+        g.fill(left - 8, bottom - 1, right, bottom, 0x809B8AB5);
+        g.fill(left - 8, top, left - 7, bottom, 0x809B8AB5);
+        g.fill(right - 1, top, right, bottom, 0x809B8AB5);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, 10, 0xFFE6DCFF);
+        g.drawCenteredString(font, title, width / 2, top + 10, 0xFFE6DCFF);
         if (page == Page.CONTROLS) {
-            drawLine(g, "Sort key: " + FlowKeys.SORT.getTranslatedKeyMessage().getString(), 155, 0xFFE8E8F3);
-            drawLine(g, "Empty the cursor before sorting.", 168, 0xFFB7C2DE);
-            drawLine(g, "Movement uses your Minecraft keyboard binds.", 181, 0xFFB7C2DE);
+            drawLine(g, "Sort key: " + FlowKeys.SORT.getTranslatedKeyMessage().getString(), top + 150, 0xFFE8E8F3);
+            drawLine(g, "Empty the cursor before sorting.", top + 163, 0xFFB7C2DE);
+            drawLine(g, "Movement uses your Minecraft keyboard binds.", top + 176, 0xFFB7C2DE);
         } else if (page == Page.SCREENS) {
-            int y = 66;
+            int y = top + 62;
             int labelWidth = panelWidth - 138;
             List<String> labels = new ArrayList<>(FlowConfig.SUPPORTED_SCREENS.values());
             for (String label : labels.subList(screensScroll, Math.min(labels.size(), screensScroll + visibleScreens()))) {
-                g.drawString(font, font.plainSubstrByWidth(label, labelWidth), left, y, 0xFFE8E8F3, false);
+                List<FormattedCharSequence> labelLines = font.split(Component.literal(label), labelWidth);
+                int labelY = y - (labelLines.size() > 1 ? 5 : 0);
+                for (int i = 0; i < Math.min(2, labelLines.size()); i++)
+                    g.drawString(font, labelLines.get(i), left, labelY + i * 10, 0xFFE8E8F3, false);
                 y += 25;
             }
-            drawLine(g, "Unknown screens / native versions: disabled", height - 53, 0xFFE6CA9F);
+            drawLine(g, "Unknown screens / native versions: disabled", top + panelHeight - 53, 0xFFE6CA9F);
         } else {
             renderExamples(g);
         }
-        g.drawCenteredString(font, font.plainSubstrByWidth(status, panelWidth), width / 2, height - 40, 0xFFABB9D5);
+        g.drawCenteredString(font, font.plainSubstrByWidth(status, panelWidth), width / 2, top + panelHeight - 40, 0xFFABB9D5);
     }
 
     private void renderExamples(GuiGraphics g) {
@@ -185,20 +199,22 @@ public final class FlowSettingsScreen extends Screen {
             lines.addAll(font.split(Component.literal(paragraph), panelWidth - 12));
             lines.add(FormattedCharSequence.EMPTY);
         }
-        int visibleLines = Math.max(1, (height - 108) / 11);
+        int contentTop = top + 56;
+        int contentBottom = top + panelHeight - 60;
+        int visibleLines = Math.max(1, (contentBottom - contentTop) / 11);
         examplesScroll = Math.min(examplesScroll, Math.max(0, lines.size() - visibleLines));
-        g.enableScissor(left, 58, left + panelWidth, height - 48);
+        g.enableScissor(left, contentTop, left + panelWidth, contentBottom);
         for (int i = 0; i < visibleLines && i + examplesScroll < lines.size(); i++) {
-            g.drawString(font, lines.get(i + examplesScroll), left + 3, 59 + i * 11, 0xFFD3DBF0, false);
+            g.drawString(font, lines.get(i + examplesScroll), left + 3, contentTop + i * 11, 0xFFD3DBF0, false);
         }
         g.disableScissor();
         if (lines.size() > visibleLines) {
-            g.drawString(font, "Scroll for more", left, height - 52, 0xFF9CACCC, false);
+            g.drawString(font, "Scroll for more", left, top + panelHeight - 53, 0xFF9CACCC, false);
         }
     }
 
     private void drawLine(GuiGraphics g, String text, int y, int color) {
-        if (y + 10 < height - 43) g.drawString(font, font.plainSubstrByWidth(text, panelWidth), left, y, color, false);
+        if (y + 10 <= top + panelHeight - 42) g.drawString(font, font.plainSubstrByWidth(text, panelWidth), left, y, color, false);
     }
 
     @Override
