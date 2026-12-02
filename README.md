@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 native Storage movement
+
+The supported owned-cube movement/typing case **passed on its first hosted attempt** in [run 46992246577](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46992246577), diagnostic commit 8ed5d55ae9235b4f801ed2abb75445a7214f917e, with the unchanged packaged ui.1 JAR and exact approved Anya Storage 0.3.0-beta.9-camera. Physical A produced zero movement by default, 2.80241392993975 blocks after native settings opt-in, and zero while typing in native search, with the native drawer open, and after disabling/reopening. Search received `aa`; native drawer/Escape navigation retained input ownership. All 57 owned items across ten exact component identities, protected slots and cube ownership metadata stayed unchanged through close and fresh reopen against the unchanged dedicated server.
+
+[Artifact 15664684212](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46992246577/artifacts/15664684212) consolidates **130 original PNGs: eight new and 122 retained**, with per-tick physical-input observations, authoritative positions, exact component ledgers and JAR provenance. [Exact candidate/hash, original scenarios, approved pins and limitations](docs/STORAGE_MOVEMENT.md). No product change or rebuild was needed, and no passing normal inventory/chest/Accessories case or Storage withdrawal was repeated. This adds no Storage sorting or item-transfer claim. Keep all four old mods; no replacement clearance.
+
 ## Exact ui.1 ordinary chest middle-click sort
 
 One standard 27-slot chest **passed on its first hosted attempt** in [run 46986606276](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46986606276), diagnostic commit 7313020e166015ef231234cac25a780e66c7bd90, with the unchanged exact ui.1 JAR. A physical block right-click opened the real chest, then one middle-click completed eight server-confirmed interactions: 8 + 5 plain apples became 13, nine named apples stayed separate, and stone sorted afterward. All 41 player slots stayed unchanged. Physical close and reopen retained every chest component and all 35 owned items across seven identities, matching the unchanged dedicated server.
