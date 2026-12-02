@@ -3,11 +3,14 @@ package dev.anya.inventoryflow.parity;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
@@ -46,7 +49,10 @@ final class NativeDedicatedDriver {
     private static final Gson LINE = new Gson();
     private static Minecraft MC;
     private static final String SCREEN = "io.wispforest.accessories.client.gui.AccessoriesExperimentalScreen";
-    private static final String CASE = "accessories-experimental-protected-slot-crossing";
+    private static final boolean UI_REGRESSION = Boolean.getBoolean("flowparity.uiInventoryRegression");
+    private static final String SETTINGS = "dev.anya.inventoryflow.client.FlowSettingsScreen";
+    private static final String CASE = UI_REGRESSION ? "ui1-settings-return-accessories-protected-gather"
+            : "accessories-experimental-protected-slot-crossing";
     private static final String ADDRESS = "127.0.0.1:25566";
     private static final List<Step> STEPS = new ArrayList<>();
     private static final List<Map<String, Object>> CAPTURES = new ArrayList<>();
@@ -54,6 +60,7 @@ final class NativeDedicatedDriver {
     private static final Map<String, Object> METRICS = new LinkedHashMap<>();
     private static Map<String, Object> identity;
     private static Map<String, Long> measuredInputs;
+    private static JsonElement settingsConfigBefore;
     private static Path evidence, output;
     private static String run, commit;
     private static int ticks, enteredTick, index;
@@ -173,6 +180,7 @@ final class NativeDedicatedDriver {
             require(serverBefore.get("ground_items_absent").getAsBoolean(), "Unexpected ground item before gesture");
             METRICS.put("authoritative_before_client_match", true);
         });
+        if (UI_REGRESSION) settingsReturn();
         open("open-native-with-physical-F12");
         delay("show-real-native-crafting-grid", 40, () -> {
             pointControl("crafting_grid_button"); ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
@@ -279,6 +287,12 @@ final class NativeDedicatedDriver {
             METRICS.put("server_after_totals", printableTotals(totals(authoritativeAfter.values().stream().toList())));
             METRICS.put("server_before_inventory", printableInventory(authoritativeBefore));
             METRICS.put("server_after_inventory", printableInventory(authoritativeAfter));
+            if (UI_REGRESSION) {
+                METRICS.put("server_item_count_before", authoritativeBefore.values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_item_count_after_close", authoritativeAfter.values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_component_identities", totals(authoritativeBefore.values().stream().toList()).size());
+                capture("native-after-close", "ui.1 native menu closed normally; authoritative cursor/crafting return reconciled");
+            }
         });
         open("reopen-native-for-full-server-resync");
         delay("native-resync-settle", 35, () -> {});
@@ -293,6 +307,10 @@ final class NativeDedicatedDriver {
             require(serverResync.get("ground_items_absent").getAsBoolean(), "Item appeared after native resync");
             METRICS.put("full_native_reopen_matches_server", true);
             METRICS.put("cursor_and_crafting_returned_once", true);
+            if (UI_REGRESSION) {
+                METRICS.put("server_item_count_after_reopen", inventoryFromServer(serverResync).values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_reopened_inventory", printableInventory(inventoryFromServer(serverResync)));
+            }
             METRICS.put("server_implementation", "Separate unchanged NeoForge 21.1.249 with exact approved native packages");
             METRICS.put("server_inventory_flow_installed", false);
             METRICS.put("server_diagnostic_mod_installed", false);
@@ -305,6 +323,10 @@ final class NativeDedicatedDriver {
             require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS,
                     "Physical mouse still held");
             require(MC.getSingleplayerServer() == null && MC.screen == null, "Unexpected final connection/screen");
+            if (UI_REGRESSION) {
+                require(settingsConfigBefore.equals(settingsConfig()), "Native gesture changed restored Flow settings");
+                METRICS.put("settings_still_restored_after_native_reopen", true);
+            }
             METRICS.put("guard_observed", true);
             METRICS.put("function_observed", true);
             METRICS.put("physical_inputs_released", true);
@@ -320,6 +342,66 @@ final class NativeDedicatedDriver {
             row.put("actual_run", run); row.put("commit", commit); row.put("captures", List.copyOf(CAPTURES));
             results.add(row);
         });
+    }
+
+    /** One integration boundary, not a repeat of the two-scale visual matrix. */
+    private static void settingsReturn() {
+        verify("ui1-record-settings-before-entry", () -> {
+            require(MC.screen == null, "Settings regression must start in the connected world");
+            settingsConfigBefore = settingsConfig();
+            require(settingsConfigBefore.getAsJsonObject().get("dragEnabled").getAsBoolean(), "Unexpected safe Drag default");
+            measuredInputs = new LinkedHashMap<>(INPUTS);
+            Files.writeString(output.resolve("snapshots/settings-before.json"), JSON.toJson(settingsConfigBefore) + "\n");
+        });
+        delay("ui1-physical-settings-pause-entry", 15, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify("ui1-actual-pause-menu", () -> require(MC.screen instanceof PauseScreen, "Actual pause menu missing"));
+        settingsClick("ui1-settings-entry", "Inventory Flow");
+        verify("ui1-real-owned-settings", () -> require(screenName().equals(SETTINGS), "Owned settings entry failed"));
+        settingsClick("ui1-disable-drag-through-ui", "Drag: on");
+        verify("ui1-drag-disabled", () -> require(!settingsConfig().getAsJsonObject().get("dragEnabled").getAsBoolean(),
+                "Physical control did not disable Drag"));
+        settingsClick("ui1-restore-drag-through-ui", "Drag: off");
+        delay("ui1-settings-clear-hover", 12, () -> ParityX11.move(2, 2));
+        verify("ui1-settings-original-entry-capture", () -> {
+            require(settingsConfigBefore.equals(settingsConfig()), "Physical control did not restore the original settings");
+            capture("ui1-settings-before-native", "Exact packaged ui.1 settings after native Drag off/on; next action closes settings and opens Accessories");
+        });
+        settingsClick("ui1-settings-done", "Done");
+        verify("ui1-settings-done-parent", () -> require(MC.screen instanceof PauseScreen, "Done failed to return to the real parent"));
+        delay("ui1-physical-return-to-world", 18, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify("ui1-settings-returned-before-native-gesture", () -> {
+            require(MC.screen == null && MC.player.containerMenu == MC.player.inventoryMenu
+                    && MC.player.containerMenu.getCarried().isEmpty(), "Settings left a menu or cursor behind");
+            require(settingsConfigBefore.equals(settingsConfig()), "Settings round trip changed safe defaults");
+            require(authoritativeBefore.equals(inventoryFromClient()), "Settings navigation changed inventory before the gesture");
+            for (int button : new int[]{GLFW.GLFW_MOUSE_BUTTON_LEFT, GLFW.GLFW_MOUSE_BUTTON_RIGHT, GLFW.GLFW_MOUSE_BUTTON_MIDDLE})
+                require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), button) != GLFW.GLFW_PRESS,
+                        "A physical mouse button remained held across settings close");
+            Map<String, Long> uiInputs = inputDelta();
+            require(uiInputs.getOrDefault("mouse_pressed", 0L) == 4 && uiInputs.getOrDefault("mouse_released", 0L) == 4,
+                    "Four real settings button clicks not observed");
+            METRICS.put("settings_physical_event_counts", uiInputs);
+            METRICS.put("settings_entry_native_physical", true);
+            METRICS.put("settings_roundtrip_restored_drag", true);
+            METRICS.put("settings_exit_released_physical_mouse", true);
+            METRICS.put("settings_exit_inventory_unchanged", true);
+            METRICS.put("settings_entry_path", "Physical Escape > Inventory Flow > Drag off/on > Done > Escape > native F12");
+            Files.writeString(output.resolve("snapshots/settings-after.json"), JSON.toJson(settingsConfig()) + "\n");
+        });
+    }
+    private static JsonElement settingsConfig() throws Exception {
+        // Read-only observation; never invoke a product UI action or setter.
+        return JSON.toJsonTree(Class.forName("dev.anya.inventoryflow.config.FlowConfig").getMethod("get").invoke(null));
+    }
+    private static void settingsClick(String name, String label) {
+        delay(name + "-physical-hover", 4, () -> {
+            require(MC.screen != null, "Settings click has no screen");
+            Button button = MC.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(b -> b.visible && b.active && b.getMessage().getString().equals(label)).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Actual settings button absent: " + label));
+            ParityX11.move(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0);
+        });
+        delay(name + "-physical-click", 15, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
     }
 
     private static void open(String name) {
@@ -540,7 +622,10 @@ final class NativeDedicatedDriver {
         value.put("supplemental_captures", CAPTURES); value.put("input_method", "physical_x11");
         value.put("server", "Separate unchanged NeoForge dedicated server with exact native dependencies; no Inventory Flow or diagnostic server mod");
         value.put("integrated_server", false); value.put("full_pack_parity", false); value.put("removal_clearance", false);
-        value.put("scope", "One native protected-slot gather, authoritative pre-open and post-close conservation, full native reopen/resync");
+        value.put("scope", UI_REGRESSION
+                ? "Exact ui.1 settings-return boundary followed by one Accessories protected-slot gather, authoritative close/reopen conservation"
+                : "One native protected-slot gather, authoritative pre-open and post-close conservation, full native reopen/resync");
+        value.put("ui_inventory_regression", UI_REGRESSION);
         value.put("limitations", List.of(
                 "No complete Unyielding pack, legacy relaunch, new latency injection, or new headless checks",
                 "Anya Storage is loaded with its exact approved bytes and its physical cube is unchanged; no Storage gesture is exercised here",

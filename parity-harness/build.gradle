@@ -18,6 +18,7 @@ neoForge {
             systemProperty 'flowparity.nativeDedicated', providers.gradleProperty('nativeDedicated').getOrElse('false')
             systemProperty 'flowparity.storageDedicated', providers.gradleProperty('storageDedicated').getOrElse('false')
             systemProperty 'flowparity.settingsUi', providers.gradleProperty('settingsUi').getOrElse('false')
+            systemProperty 'flowparity.uiInventoryRegression', providers.gradleProperty('uiInventoryRegression').getOrElse('false')
             // The pinned owo release defaults dev launches to debug-only network
             // registration. Match its normal production client mode; do not set
             // a handshake override or change the stock dedicated server.

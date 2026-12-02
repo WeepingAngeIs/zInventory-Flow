@@ -145,7 +145,9 @@ final class ParityProvenance {
             JsonObject deliverable = fixture.getAsJsonObject("candidate_deliverable");
             String sourceCommit = System.getenv("GITHUB_SHA"), sourceRun = System.getenv("GITHUB_RUN_ID");
             boolean settingsUi = Boolean.getBoolean("flowparity.settingsUi");
-            boolean remaining = !settingsUi && (Boolean.getBoolean("flowparity.remainingGuards")
+            boolean uiInventory = Boolean.getBoolean("flowparity.uiInventoryRegression");
+            require(!(settingsUi && uiInventory), "Conflicting diagnostic scopes");
+            boolean remaining = !settingsUi && !uiInventory && (Boolean.getBoolean("flowparity.remainingGuards")
                     || Boolean.getBoolean("flowparity.nativeDedicated"));
             if (settingsUi) {
                 require(fixture.get("settings_ui_only").getAsBoolean() && fixture.get("candidate_rebuilt").getAsBoolean()
@@ -159,6 +161,22 @@ final class ParityProvenance {
                 require("verified_ui_only_rebuild".equals(reuse.get("status").getAsString())
                         && sourceCommit.equals(reuse.get("assembly_commit").getAsString())
                         && sourceRun.equals(reuse.get("assembly_run").getAsString()), "Retained gameplay evidence identity differs");
+            }
+            if (uiInventory) {
+                sourceCommit = "e94ac847dd42e1e2373abb2238509ad007e3007d";
+                sourceRun = "46940166133";
+                require(fixture.get("ui_inventory_regression").getAsBoolean()
+                        && !fixture.get("settings_ui_only").getAsBoolean()
+                        && fixture.get("candidate_reused").getAsBoolean() && !fixture.get("candidate_rebuilt").getAsBoolean()
+                        && "eb600446b5c29c95ab22acc24646d002ef24a7899cf4ea7835a5712285b88956".equals(candidate.get("sha256"))
+                        && "15637987463".equals(deliverable.get("source_artifact_id").getAsString()),
+                        "Inventory regression must reuse the exact ui.1 package");
+                JsonObject reuse = JsonParser.parseString(Files.readString(evidence.resolve("ui-inventory-reuse.json"))).getAsJsonObject();
+                require("verified_reused_ui1".equals(reuse.get("status").getAsString())
+                        && sourceCommit.equals(reuse.get("source_commit").getAsString())
+                        && System.getenv("GITHUB_SHA").equals(reuse.get("assembly_commit").getAsString())
+                        && System.getenv("GITHUB_RUN_ID").equals(reuse.get("assembly_run").getAsString()),
+                        "UI candidate/evidence reuse was not verified for this launch");
             }
             if (remaining) {
                 sourceCommit = "8e12ffb370a04637dd7768b6cd64a794b5a1971f";
@@ -179,8 +197,8 @@ final class ParityProvenance {
             require(sourceCommit.equals(fixture.get("candidate_commit").getAsString())
                             && sourceCommit.equals(deliverable.get("source_commit").getAsString())
                             && sourceRun.equals(deliverable.get("source_run_id").getAsString()), "Wrong hosted candidate provenance");
-            require((remaining || fixture.get("candidate_rebuilt").getAsBoolean())
-                    && (settingsUi ? "0.1.0-beta.2-ui.1" : "0.1.0-beta.2").equals(candidate.get("version")),
+            require((remaining || uiInventory || fixture.get("candidate_rebuilt").getAsBoolean())
+                    && (settingsUi || uiInventory ? "0.1.0-beta.2-ui.1" : "0.1.0-beta.2").equals(candidate.get("version")),
                     "Unexpected packaged candidate version for this diagnostic scope");
             Path delivered = evidence.resolve(deliverable.get("path").getAsString()).toRealPath();
             require(delivered.getParent().equals(evidence.resolve("jar"))
@@ -192,7 +210,8 @@ final class ParityProvenance {
             packaged.put("loaded_from_mods", true);
             packaged.put("candidate_commit", sourceCommit);
             packaged.put("candidate_build_run", sourceRun);
-            packaged.put("candidate_artifact_scope", remaining ? "Unchanged original JAR from run 46842852072, artifact 15585439866"
+            packaged.put("candidate_artifact_scope", uiInventory ? "Unchanged exact ui.1 from run 46940166133, artifact 15637987463"
+                    : remaining ? "Unchanged original JAR from run 46842852072, artifact 15585439866"
                     : settingsUi ? "This run's consolidated settings UI artifact; gameplay evidence retains original identities"
                     : "This run's consolidated native-parity evidence artifact");
             packaged.put("production_class", CANDIDATE_CLASS);
