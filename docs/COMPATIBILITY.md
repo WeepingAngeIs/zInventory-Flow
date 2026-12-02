@@ -15,7 +15,7 @@ This is the implementation matrix. Passing tests are recorded separately in the 
 | EMI/JEI | Read-only hover/focus bridge | Suppressed while search focused | Unknown runtime replacement or reflection failure disables affected Flow controls |
 | REI/unverified overlays | No Flow automation | Disabled | Explicit adapter not supplied |
 
-The four old mods must be absent in the isolated acceptance fixture. Inventory Flow suppresses overlapping controllers when Mouse Tweaks or InvMove is detected; it does not uninstall them. Do not run both input controllers to judge parity.
+The four old mods must be absent only in the candidate side of the disposable acceptance fixture; the separate legacy control loads all four. Keep them in the user's existing pack. Inventory Flow suppresses overlapping controllers when Mouse Tweaks or InvMove is detected; it does not uninstall them. Do not run both input controllers in one process to judge parity.
 
 ## Required evidence gates
 
@@ -27,7 +27,7 @@ The four old mods must be absent in the isolated acceptance fixture. Inventory F
 
 Headless unit checks have logs/results and **no screenshot**. A settings/demo capture is not evidence for a network or full-pack test. The consolidated artifact retains original captures and explicit scopes.
 
-The focused overlay fixture loads the exact recorded EMI and JEI versions with JEI's embedded MezzConfig 0.5.6 and fresh overlay settings. The uploaded profile log also records external MezzConfig 0.6.3 and Reliable EMI 4.7.12; those broader interactions are not established by this fixture. The observed JEI ingredient overlay is EMI's JEMI bridge, so this is not a separate native-JEI-only acceptance test.
+The historical beta.1 focused overlay fixture loaded the exact recorded EMI and JEI versions with JEI's embedded MezzConfig 0.5.6 and fresh overlay settings. The uploaded profile log also records external MezzConfig 0.6.3 and Reliable EMI 4.7.12; those broader interactions are not established by that fixture. The observed JEI ingredient overlay is EMI's JEMI bridge, so this is not a separate native-JEI-only acceptance test. These historical results do not certify beta.2 native Accessories/Storage overlay interactions.
 
 The published Unyielding 1.0.15 archive is accessible and reconstructible in principle from its 391 pinned CurseForge entries plus overrides. It contains no complete installed mod directory or current root `options.txt`. The customized profile log includes additional candidate mods, and its complete current byte inventory and server/UI state were not exported. A reconstructed published-pack A/B run and current customized-profile parity are distinct remaining gates; neither is claimed here.
 
