@@ -4,6 +4,10 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 native inventory regression
+
+The settings-return protected-gather case **passed** in [run 46949084348](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46949084348), harness c6218996e9b920d51ef1016803c30f373122638b, and was harvested without repeating it. The unchanged ui.1 JAR gathered 8 + 5 + 7 plain apples after actual settings controls; protected slots/components stayed unchanged, and all 35 owned items across 7 identities survived normal close and native reopen against the approved unchanged dedicated server. [Artifact 15641409447](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46949084348/artifacts/15641409447) contains 105 original PNGs, including five from that run and 100 retained. [Exact identities, counts, original capture paths and limits](docs/UI_INVENTORY_REGRESSION.md). This does not clear full-pack replacement; keep all four old mods.
+
 ## Owned settings visibility — beta.2-ui.1
 
 The scoped settings fix **passed** in [run 46940166133](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46940166133), exact product/test commit e94ac847dd42e1e2373abb2238509ad007e3007d. Controls, Screens and Examples now use a bounded translucent in-game panel. Actual physical pause-menu entry, controls, remapping round trip, paging, scrolling and exit passed at 1280 x 720 / GUI scale 2 and 960 x 720 / GUI scale 3 (compact GUI 320 x 240). All sampled world-margin pixels exactly matched unobstructed reference frames. UI navigation preserved every fixture item/component and native container; Storage item controls remained inactive and native.

@@ -50,8 +50,10 @@ final class NativeDedicatedDriver {
     private static Minecraft MC;
     private static final String SCREEN = "io.wispforest.accessories.client.gui.AccessoriesExperimentalScreen";
     private static final boolean UI_REGRESSION = Boolean.getBoolean("flowparity.uiInventoryRegression");
+    private static final boolean DISTRIBUTION = Boolean.getBoolean("flowparity.nativeDistribution");
     private static final String SETTINGS = "dev.anya.inventoryflow.client.FlowSettingsScreen";
-    private static final String CASE = UI_REGRESSION ? "ui1-settings-return-accessories-protected-gather"
+    private static final String CASE = DISTRIBUTION ? "ui1-accessories-dedicated-right-distribution"
+            : UI_REGRESSION ? "ui1-settings-return-accessories-protected-gather"
             : "accessories-experimental-protected-slot-crossing";
     private static final String ADDRESS = "127.0.0.1:25566";
     private static final List<Step> STEPS = new ArrayList<>();
@@ -114,6 +116,7 @@ final class NativeDedicatedDriver {
     private static void initialize() throws Exception {
         MC = Minecraft.getInstance();
         require(MC != null, "Client instance unavailable");
+        require(!(UI_REGRESSION && DISTRIBUTION), "Only one dedicated diagnostic case is allowed");
         require("candidate".equals(System.getProperty("flowparity.variant")), "Dedicated case is candidate only");
         Path workspace = Path.of(System.getenv("GITHUB_WORKSPACE")).toRealPath();
         require(MC.gameDirectory.toPath().toRealPath().equals(workspace.resolve("parity-harness/run-candidate")),
@@ -204,9 +207,107 @@ final class NativeDedicatedDriver {
             require(before.totals().equals(totals(authoritativeBefore.values().stream().toList())),
                     "Physical native setup lost or duplicated owned items");
             snapshot("native-before", before);
-            capture("native-before", "Real dedicated Accessories screen before physical gather; populated protected slots");
+            capture("native-before", DISTRIBUTION
+                    ? "Exact ui.1 native menu before right distribution; original eight-apple source and populated protected slots"
+                    : "Real dedicated Accessories screen before physical gather; populated protected slots");
             measuredInputs = new LinkedHashMap<>(INPUTS);
         });
+        if (DISTRIBUTION) distribute(); else gather();
+        close("close-native-menu-return-owned-cursor");
+        delay("authoritative-cursor-and-crafting-return", 50, () -> {});
+        request(3, "after-close");
+        verify("authoritative-closed-inventory-conservation", () -> {
+            serverAfter = response("03-after-close");
+            authoritativeAfter = inventoryFromServer(serverAfter);
+            require(totals(authoritativeBefore.values().stream().toList()).equals(totals(authoritativeAfter.values().stream().toList())),
+                    "Dedicated server full component totals changed");
+            require(authoritativeAfter.equals(inventoryFromClient()), "Client differs from dedicated inventory after close");
+            if (DISTRIBUTION) {
+                for (int slot : List.of(14, 15, 16)) require(authoritativeAfter.containsKey(slot)
+                        && authoritativeAfter.get(slot).getString("id").equals("minecraft:apple")
+                        && authoritativeAfter.get(slot).getInt("count") == 1, "Closed distribution slot differs: " + slot);
+                METRICS.put("destination_counts_after_close", List.of(1, 1, 1));
+            }
+            for (int slot : List.of(0, 2, 12, 39, 40))
+                require(java.util.Objects.equals(authoritativeBefore.get(slot), authoritativeAfter.get(slot)),
+                        "Dedicated protected inventory slot changed: " + slot);
+            require(TagParser.parseTag(serverBefore.get("chest_snbt").getAsString()).equals(
+                    TagParser.parseTag(serverAfter.get("chest_snbt").getAsString())), "Dedicated physical chest changed");
+            require(TagParser.parseTag(serverBefore.get("cube_snbt").getAsString()).equals(
+                    TagParser.parseTag(serverAfter.get("cube_snbt").getAsString())), "Dedicated native cube changed");
+            require(serverAfter.get("ground_items_absent").getAsBoolean(), "Dedicated gesture dropped an owned item");
+            require(MC.player.containerMenu == MC.player.inventoryMenu && MC.player.containerMenu.getCarried().isEmpty(),
+                    "Closed real menu retained a cursor");
+            METRICS.put("server_component_totals_equal", true);
+            METRICS.put("server_protected_slots_unchanged", true);
+            METRICS.put("physical_chest_and_cube_unchanged", true);
+            METRICS.put("no_ground_item_created", true);
+            METRICS.put("authoritative_after_client_match", true);
+            METRICS.put("server_before_totals", printableTotals(totals(authoritativeBefore.values().stream().toList())));
+            METRICS.put("server_after_totals", printableTotals(totals(authoritativeAfter.values().stream().toList())));
+            METRICS.put("server_before_inventory", printableInventory(authoritativeBefore));
+            METRICS.put("server_after_inventory", printableInventory(authoritativeAfter));
+            if (UI_REGRESSION || DISTRIBUTION) {
+                METRICS.put("server_item_count_before", authoritativeBefore.values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_item_count_after_close", authoritativeAfter.values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_component_identities", totals(authoritativeBefore.values().stream().toList()).size());
+                capture("native-after-close", "ui.1 native menu closed normally; authoritative cursor/crafting return reconciled");
+            }
+        });
+        open("reopen-native-for-full-server-resync");
+        delay("native-resync-settle", 35, () -> {});
+        request(4, "after-resync");
+        verify("authoritative-native-resync", () -> {
+            serverResync = response("04-after-resync");
+            require(authoritativeAfter.equals(inventoryFromServer(serverResync))
+                    && authoritativeAfter.equals(inventoryFromClient()), "Native resync changed or ghosted inventory");
+            require(container().getMenu().getCarried().isEmpty(), "Cursor survived full native reopen");
+            for (int i = 0; i <= 4; i++) require(container().getMenu().getSlot(i).getItem().isEmpty(),
+                    "Crafting input/output remained after server return");
+            require(serverResync.get("ground_items_absent").getAsBoolean(), "Item appeared after native resync");
+            METRICS.put("full_native_reopen_matches_server", true);
+            if (DISTRIBUTION) METRICS.put("destination_counts_after_reopen", List.of(1, 1, 1));
+            METRICS.put("cursor_and_crafting_returned_once", true);
+            if (UI_REGRESSION || DISTRIBUTION) {
+                METRICS.put("server_item_count_after_reopen", inventoryFromServer(serverResync).values().stream().mapToInt(t -> t.getInt("count")).sum());
+                METRICS.put("server_reopened_inventory", printableInventory(inventoryFromServer(serverResync)));
+            }
+            METRICS.put("server_implementation", "Separate unchanged NeoForge 21.1.249 with exact approved native packages");
+            METRICS.put("server_inventory_flow_installed", false);
+            METRICS.put("server_diagnostic_mod_installed", false);
+            snapshot("native-after-resync", view());
+            capture("native-after-resync", "Actual native menu reopened from dedicated server; cursor/crafting empty and owned inventory reconciled");
+        });
+        close("final-native-close");
+        verify("final-physical-release-and-result", () -> {
+            ParityX11.releaseAll();
+            require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS,
+                    "Physical mouse still held");
+            if (DISTRIBUTION) require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_RIGHT) != GLFW.GLFW_PRESS,
+                    "Physical right button still held");
+            require(MC.getSingleplayerServer() == null && MC.screen == null, "Unexpected final connection/screen");
+            if (UI_REGRESSION) {
+                require(settingsConfigBefore.equals(settingsConfig()), "Native gesture changed restored Flow settings");
+                METRICS.put("settings_still_restored_after_native_reopen", true);
+            }
+            METRICS.put("guard_observed", true);
+            METRICS.put("function_observed", true);
+            METRICS.put("physical_inputs_released", true);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", CASE); row.put("input_method", "physical_x11");
+            row.put("screen_class", SCREEN); row.put("outcome", new LinkedHashMap<>(METRICS));
+            row.put("conservation_passed", true); row.put("protected_unchanged", true);
+            row.put("before", "candidate/snapshots/native-before.json");
+            row.put("after", "candidate/snapshots/native-after.json");
+            row.put("server_before", "server/responses/02-before-open.json");
+            row.put("server_after", "server/responses/03-after-close.json");
+            row.put("server_resync", "server/responses/04-after-resync.json");
+            row.put("actual_run", run); row.put("commit", commit); row.put("captures", List.copyOf(CAPTURES));
+            results.add(row);
+        });
+    }
+
+    private static void gather() {
         pointPlayer("gather-source", 9);
         delay("hold-left-mouse", 18, () -> ParityX11.down(GLFW.GLFW_MOUSE_BUTTON_LEFT));
         verify("physical-button-held", () -> {
@@ -259,88 +360,78 @@ final class NativeDedicatedDriver {
             capture("native-after", "Real dedicated Accessories screen after physical protected-slot gather; cursor 20");
             writeResult(null);
         });
-        close("close-native-menu-return-owned-cursor");
-        delay("authoritative-cursor-and-crafting-return", 50, () -> {});
-        request(3, "after-close");
-        verify("authoritative-closed-inventory-conservation", () -> {
-            serverAfter = response("03-after-close");
-            authoritativeAfter = inventoryFromServer(serverAfter);
-            require(totals(authoritativeBefore.values().stream().toList()).equals(totals(authoritativeAfter.values().stream().toList())),
-                    "Dedicated server full component totals changed");
-            require(authoritativeAfter.equals(inventoryFromClient()), "Client differs from dedicated inventory after close");
-            for (int slot : List.of(0, 2, 12, 39, 40))
-                require(java.util.Objects.equals(authoritativeBefore.get(slot), authoritativeAfter.get(slot)),
-                        "Dedicated protected inventory slot changed: " + slot);
-            require(TagParser.parseTag(serverBefore.get("chest_snbt").getAsString()).equals(
-                    TagParser.parseTag(serverAfter.get("chest_snbt").getAsString())), "Dedicated physical chest changed");
-            require(TagParser.parseTag(serverBefore.get("cube_snbt").getAsString()).equals(
-                    TagParser.parseTag(serverAfter.get("cube_snbt").getAsString())), "Dedicated native cube changed");
-            require(serverAfter.get("ground_items_absent").getAsBoolean(), "Dedicated gesture dropped an owned item");
-            require(MC.player.containerMenu == MC.player.inventoryMenu && MC.player.containerMenu.getCarried().isEmpty(),
-                    "Closed real menu retained a cursor");
-            METRICS.put("server_component_totals_equal", true);
-            METRICS.put("server_protected_slots_unchanged", true);
-            METRICS.put("physical_chest_and_cube_unchanged", true);
-            METRICS.put("no_ground_item_created", true);
-            METRICS.put("authoritative_after_client_match", true);
-            METRICS.put("server_before_totals", printableTotals(totals(authoritativeBefore.values().stream().toList())));
-            METRICS.put("server_after_totals", printableTotals(totals(authoritativeAfter.values().stream().toList())));
-            METRICS.put("server_before_inventory", printableInventory(authoritativeBefore));
-            METRICS.put("server_after_inventory", printableInventory(authoritativeAfter));
-            if (UI_REGRESSION) {
-                METRICS.put("server_item_count_before", authoritativeBefore.values().stream().mapToInt(t -> t.getInt("count")).sum());
-                METRICS.put("server_item_count_after_close", authoritativeAfter.values().stream().mapToInt(t -> t.getInt("count")).sum());
-                METRICS.put("server_component_identities", totals(authoritativeBefore.values().stream().toList()).size());
-                capture("native-after-close", "ui.1 native menu closed normally; authoritative cursor/crafting return reconciled");
-            }
+    }
+
+    /** One supported right-drag case on the same unchanged dedicated fixture. */
+    private static void distribute() {
+        pointPlayer("distribution-pick-up-eight-apples", 9);
+        delay("physical-distribution-source-pickup", 35, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+        verify("distribution-held-before", () -> {
+            NativeView held = view();
+            require(held.cursor().is(Items.APPLE) && held.cursor().getCount() == 8
+                    && held.inventory().get(9).isEmpty(), "Physical eight-apple pickup failed");
+            for (int slot : List.of(14, 15, 16)) require(held.inventory().get(slot).isEmpty(), "Distribution destination not empty");
+            require(before.totals().equals(held.totals()), "Pickup changed component totals");
+            require(same(before.craft(), held.craft()) && ItemStack.matches(before.result(), held.result()),
+                    "Pickup changed protected crafting slots");
+            METRICS.put("cursor_before_distribution", 8);
+            snapshot("distribution-held-before", held);
+            capture("distribution-held-before", "Physical pickup holds eight original apples before right drag; no synthetic cursor");
+            measuredInputs = new LinkedHashMap<>(INPUTS);
         });
-        open("reopen-native-for-full-server-resync");
-        delay("native-resync-settle", 35, () -> {});
-        request(4, "after-resync");
-        verify("authoritative-native-resync", () -> {
-            serverResync = response("04-after-resync");
-            require(authoritativeAfter.equals(inventoryFromServer(serverResync))
-                    && authoritativeAfter.equals(inventoryFromClient()), "Native resync changed or ghosted inventory");
-            require(container().getMenu().getCarried().isEmpty(), "Cursor survived full native reopen");
-            for (int i = 0; i <= 4; i++) require(container().getMenu().getSlot(i).getItem().isEmpty(),
-                    "Crafting input/output remained after server return");
-            require(serverResync.get("ground_items_absent").getAsBoolean(), "Item appeared after native resync");
-            METRICS.put("full_native_reopen_matches_server", true);
-            METRICS.put("cursor_and_crafting_returned_once", true);
-            if (UI_REGRESSION) {
-                METRICS.put("server_item_count_after_reopen", inventoryFromServer(serverResync).values().stream().mapToInt(t -> t.getInt("count")).sum());
-                METRICS.put("server_reopened_inventory", printableInventory(inventoryFromServer(serverResync)));
-            }
-            METRICS.put("server_implementation", "Separate unchanged NeoForge 21.1.249 with exact approved native packages");
-            METRICS.put("server_inventory_flow_installed", false);
-            METRICS.put("server_diagnostic_mod_installed", false);
-            snapshot("native-after-resync", view());
-            capture("native-after-resync", "Actual native menu reopened from dedicated server; cursor/crafting empty and owned inventory reconciled");
+        pointPlayer("distribution-first-empty-slot", 14);
+        delay("hold-right-mouse", 18, () -> ParityX11.down(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
+        verify("physical-right-button-held", () -> {
+            require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS,
+                    "Physical right button is not held");
+            METRICS.put("physical_button_held", true);
         });
-        close("final-native-close");
-        verify("final-physical-release-and-result", () -> {
-            ParityX11.releaseAll();
-            require(GLFW.glfwGetMouseButton(MC.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) != GLFW.GLFW_PRESS,
-                    "Physical mouse still held");
-            require(MC.getSingleplayerServer() == null && MC.screen == null, "Unexpected final connection/screen");
-            if (UI_REGRESSION) {
-                require(settingsConfigBefore.equals(settingsConfig()), "Native gesture changed restored Flow settings");
-                METRICS.put("settings_still_restored_after_native_reopen", true);
-            }
-            METRICS.put("guard_observed", true);
-            METRICS.put("function_observed", true);
-            METRICS.put("physical_inputs_released", true);
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", CASE); row.put("input_method", "physical_x11");
-            row.put("screen_class", SCREEN); row.put("outcome", new LinkedHashMap<>(METRICS));
-            row.put("conservation_passed", true); row.put("protected_unchanged", true);
-            row.put("before", "candidate/snapshots/native-before.json");
-            row.put("after", "candidate/snapshots/native-after.json");
-            row.put("server_before", "server/responses/02-before-open.json");
-            row.put("server_after", "server/responses/03-after-close.json");
-            row.put("server_resync", "server/responses/04-after-resync.json");
-            row.put("actual_run", run); row.put("commit", commit); row.put("captures", List.copyOf(CAPTURES));
-            results.add(row);
+        pointPlayer("distribution-second-empty-slot", 15);
+        pointMenu("distribution-cross-populated-output", 0);
+        pointMenu("distribution-cross-populated-crafting-input", 1);
+        delay("distribution-cross-native-equipped-helmet", 18, () -> {
+            ItemStack helmet = MC.player.getInventory().getItem(39);
+            List<Slot> matches = container().getMenu().slots.stream().filter(Slot::isActive)
+                    .filter(slot -> ItemStack.matches(slot.getItem(), helmet)).toList();
+            require(matches.size() == 1, "Native equipped-sentinel slot ambiguous");
+            Slot slot = matches.getFirst();
+            METRICS.put("native_equipment_slot_class", slot.getClass().getName());
+            METRICS.put("native_equipment_container_class", slot.container.getClass().getName());
+            require(slot.getClass().getName().equals("io.wispforest.accessories.menu.AccessoriesArmorSlot"),
+                    "Unexpected equipped wrapper");
+            point(slot);
+        });
+        verify("distribution-actual-equipped-hover", NativeDedicatedDriver::verifyHover);
+        pointPlayer("distribution-cross-protected-hotbar", 0);
+        pointPlayer("distribution-cross-different-components", 12);
+        pointPlayer("distribution-third-empty-slot", 16);
+        delay("release-right-mouse", 20, () -> ParityX11.up(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
+        delay("distribution-server-ack-settle", 60, () -> {});
+        verify("record-distribution-after", () -> {
+            after = view();
+            require(before.menuId() == after.menuId(), "Menu changed during right distribution");
+            require(after.cursor().is(Items.APPLE) && after.cursor().getCount() == 5
+                    && after.inventory().get(9).isEmpty(), "Distribution cursor or source differs");
+            for (int slot : List.of(14, 15, 16)) require(after.inventory().get(slot).is(Items.APPLE)
+                    && after.inventory().get(slot).getCount() == 1, "Distribution destination differs: " + slot);
+            require(before.totals().equals(after.totals()), "Distribution changed exact component totals");
+            for (int i = 0; i < before.inventory().size(); i++)
+                if (i != 9 && i != 14 && i != 15 && i != 16)
+                    require(ItemStack.matches(before.inventory().get(i), after.inventory().get(i)), "Untouched inventory changed: " + i);
+            require(same(before.craft(), after.craft()) && ItemStack.matches(before.result(), after.result()),
+                    "Protected crafting input/output changed during distribution");
+            Map<String, Long> delta = inputDelta();
+            require(delta.getOrDefault("mouse_pressed", 0L) == 1 && delta.getOrDefault("mouse_released", 0L) == 1
+                    && delta.getOrDefault("mouse_dragged", 0L) >= 7, "Native physical right-drag chain missing");
+            METRICS.put("physical_event_counts", delta);
+            METRICS.put("destination_inventory_slots", List.of(14, 15, 16));
+            METRICS.put("destination_counts", List.of(1, 1, 1));
+            METRICS.put("cursor_count", 5); METRICS.put("source_count", 0);
+            METRICS.put("native_protected_slots_unchanged", true);
+            METRICS.put("native_mirror_component_totals_equal", true);
+            snapshot("native-after", after);
+            capture("native-after", "Right drag deposited one apple in each of three ordinary slots; cursor five; protected slots unchanged");
+            writeResult(null);
         });
     }
 
@@ -622,10 +713,13 @@ final class NativeDedicatedDriver {
         value.put("supplemental_captures", CAPTURES); value.put("input_method", "physical_x11");
         value.put("server", "Separate unchanged NeoForge dedicated server with exact native dependencies; no Inventory Flow or diagnostic server mod");
         value.put("integrated_server", false); value.put("full_pack_parity", false); value.put("removal_clearance", false);
-        value.put("scope", UI_REGRESSION
+        value.put("scope", DISTRIBUTION
+                ? "One exact ui.1 physical right distribution on connected Accessories with protected-slot crossing and authoritative close/reopen conservation"
+                : UI_REGRESSION
                 ? "Exact ui.1 settings-return boundary followed by one Accessories protected-slot gather, authoritative close/reopen conservation"
                 : "One native protected-slot gather, authoritative pre-open and post-close conservation, full native reopen/resync");
         value.put("ui_inventory_regression", UI_REGRESSION);
+        value.put("native_distribution", DISTRIBUTION);
         value.put("limitations", List.of(
                 "No complete Unyielding pack, legacy relaunch, new latency injection, or new headless checks",
                 "Anya Storage is loaded with its exact approved bytes and its physical cube is unchanged; no Storage gesture is exercised here",
