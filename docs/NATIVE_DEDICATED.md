@@ -7,6 +7,11 @@ matches the retained integrated-server observation. This closes that specific
 client/server coverage gap; it does not clear full-pack replacement or removal
 of any of the four legacy mods.
 
+The later [Storage dedicated continuation](STORAGE_DEDICATED.md), run 46933658999,
+adds one physical native one-item withdrawal with exact player/cube conservation
+through close and reopen. It retains this Accessories evidence without rerunning
+it. The Storage exclusions below describe this earlier Accessories-only run.
+
 ## Exact candidate and hosted evidence
 
 | Property | Value |
