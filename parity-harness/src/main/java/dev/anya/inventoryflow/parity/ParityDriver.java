@@ -109,7 +109,8 @@ public final class ParityDriver {
 
     public ParityDriver() {
         if (Boolean.getBoolean("flowparity.nativeDedicated")) {
-            new NativeDedicatedDriver();
+            if (Boolean.getBoolean("flowparity.storageDedicated")) new StorageDedicatedDriver();
+            else new NativeDedicatedDriver();
             return;
         }
         var bus = NeoForge.EVENT_BUS;

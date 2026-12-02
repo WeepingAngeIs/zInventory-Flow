@@ -29,7 +29,9 @@ VERSION = "21.1.249"
 PLAYER = "FlowParityCI"
 INSTALLER = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{VERSION}/neoforge-{VERSION}-installer.jar"
 INSTALLER_SHA256 = "d88b448eab73cd65bdf1720844a4828262de30a15fc71bd04dd81acc61c5399a"
-REQUESTS = ("setup", "before-open", "after-close", "after-resync")
+STORAGE_CASE = os.environ.get("FLOWPARITY_NATIVE_STORAGE") == "true"
+REQUESTS = (("setup", "seed-storage", "before-open", "before-gesture", "after-gesture", "after-close", "after-resync")
+            if STORAGE_CASE else ("setup", "before-open", "after-close", "after-resync"))
 STOPPING = False
 
 
@@ -120,6 +122,7 @@ def main() -> int:
         "native_binary_changes": False, "minimum_injected_latency_ms": 0,
         "full_pack_parity": False, "removal_clearance": False,
         "commit": os.environ["GITHUB_SHA"], "actual_run": os.environ["GITHUB_RUN_ID"],
+        "native_storage_case": STORAGE_CASE,
     }
     try:
         checksum = fetch(INSTALLER + ".sha256", limit=512).decode("ascii").strip().split()[0]
@@ -213,6 +216,12 @@ def main() -> int:
             f"item replace entity {PLAYER} inventory.3 with {named('apple', 'Different components must not gather')} 9",
             f"item replace entity {PLAYER} inventory.4 with minecraft:stone 2",
         ]
+        if STORAGE_CASE:
+            # The real player places the cube through its ordinary block item.
+            # Native setPlacedBy establishes ownership; no owner/permission NBT is injected.
+            setup.remove("setblock 3 80 0 anyastorage:uwu_cube")
+            setup[setup.index(f"tp {PLAYER} 0.5 80 0.5 180 0")] = f"tp {PLAYER} 0.5 80 0.5 -90 28.369"
+            setup.append(f"item replace entity {PLAYER} hotbar.8 with anyastorage:uwu_cube 1")
         processed = 0
         while not STOPPING and server.poll() is None:
             if processed == len(REQUESTS):
@@ -233,6 +242,20 @@ def main() -> int:
                 for text in setup:
                     command(text, "synthetic_setup_only")
                 response["setup_commands"] = len(setup)
+            elif tag == "seed-storage":
+                placed = command("data get block 3 80 0", "synthetic_seed_precondition")
+                require("block data: {" in placed and "Owner:" in placed and "Capacity:216" in placed.replace(" ", ""),
+                        "owned_physical_cube_not_placed")
+                response["physically_placed_cube_snbt"] = placed[placed.index("{"):]
+                seed = [
+                    "item replace block 3 80 0 container.0 with " + named("diamond", "Native withdrawal target") + " 7",
+                    "item replace block 3 80 0 container.1 with " + named("diamond", "Protected cube component sentinel") + " 4",
+                    "item replace block 3 80 0 container.8 with " + named("gold_ingot", "Untouched cube sentinel") + " 11",
+                ]
+                for text in seed:
+                    command(text, "synthetic_seed_only")
+                response["setup_commands"] = len(seed)
+                response["ownership_set_by_native_physical_placement"] = True
             else:
                 inventory = command(f"data get entity {PLAYER} Inventory", "read_only_" + tag)
                 chest = command("data get block 0 80 3", "read_only_" + tag)

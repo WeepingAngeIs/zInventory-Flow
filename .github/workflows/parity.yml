@@ -1,4 +1,4 @@
-name: Inventory Flow native dedicated protected slots
+name: Inventory Flow native Storage dedicated withdrawal
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
@@ -14,6 +14,8 @@ jobs:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      FLOWPARITY_NATIVE_STORAGE: 'true'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,11 +28,11 @@ jobs:
         with:
           gradle-version: '8.14.3'
           cache-read-only: false
-      - name: Retain exact candidate and integrated evidence; prepare one native dedicated case
+      - name: Retain exact candidate and all completed evidence; prepare one Storage case
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_native_dedicated.py
+        run: python3 scripts/prepare_storage_dedicated.py
       - name: Compile only the separate disposable diagnostic driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
@@ -39,22 +41,23 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Physical protected-slot drag against unchanged native dedicated server
+      - name: Native one-item Storage withdrawal against unchanged dedicated server
         id: candidate
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
           ORG_GRADLE_PROJECT_nativeDedicated: 'true'
+          ORG_GRADLE_PROJECT_storageDedicated: 'true'
         run: bash scripts/run_native_dedicated.sh
-      - name: Compare one dedicated result with retained integrated originals
+      - name: Check Storage counts through close and reopen; retain all earlier originals
         if: always()
-        run: python3 scripts/summarize_native_dedicated.py
+        run: python3 scripts/summarize_storage_dedicated.py
       - name: One consolidated original-evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: inventory-flow-native-dedicated-${{ github.sha }}
+          name: inventory-flow-storage-dedicated-${{ github.sha }}
           path: parity-evidence/
           if-no-files-found: warn
           retention-days: 30
