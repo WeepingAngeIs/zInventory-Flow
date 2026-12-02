@@ -349,6 +349,7 @@ def main() -> int:
                 "invmove/vanilla.json": "d1151ee0b7aa54a262ade99ba45014b32bf8774a90040f0b65c733d9ab9e2258",
                 "invmove/unrecognized.json": "46dba7918ffc4e391660807c5252ad70c81ce2ce9b2a333abb5f97ffdee9b9f7",
                 "defaultoptions/keybindings.txt": "62b2631cf3c30dcf82c7896d28e42e304398f70d0f548f2f40973a9a6480cfbe",
+                "defaultoptions/options.txt": "6550a6688efaa8ce342ab389cb57d1dfef0f65a39225655daee68db60e5d81f4",
                 "accessories.json5": "9ca14293603e6665aaa4605ec208e63f5ea139340495f8e793aa04cad8417df8",
             },
         },
@@ -426,8 +427,11 @@ def main() -> int:
 
 def write_settings(directory: Path, variant: str, result: dict) -> None:
     """Only sanitized, audited input defaults; never import a private profile."""
+    # The supplied 1.0.15 defaultoptions/options.txt declares data version 3955.
+    # Without this field Minecraft attempts the old numeric LWJGL key migration
+    # and rejects the modern key.keyboard.* values before loading the settings.
     options = (
-        "onboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n"
+        "version:3955\nonboardAccessibility:false\ntutorialStep:none\npauseOnLostFocus:false\n"
         "renderDistance:2\nsimulationDistance:5\nmaxFps:30\nenableVsync:false\n"
         "guiScale:2\nsoundCategory_master:0.0\n"
         "key_key.forward:key.keyboard.w\nkey_key.left:key.keyboard.a\n"
@@ -439,6 +443,7 @@ def write_settings(directory: Path, variant: str, result: dict) -> None:
     )
     (directory / "options.txt").write_text(options, encoding="utf-8")
     result["options_sha256"] = sha256(options.encode())
+    result["minecraft_options_data_version"] = 3955
     result["settings_scope"] = "Necessary input defaults transcribed from hash-verified source pack; not a current user profile"
     result["movement_default"] = variant == "legacy"
     result["unknown_screen_movement_default"] = variant == "legacy"

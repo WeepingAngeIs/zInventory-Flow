@@ -72,6 +72,10 @@ public final class ParityDriver {
     private static final String STORAGE = "dev.anya.storage.Client$Screen";
     private static final String SETTINGS = "dev.anya.inventoryflow.client.FlowSettingsScreen";
     private static final String WORLD = "inventoryflow-physical-parity-disposable";
+    private static final long TITLE_WAIT_LIMIT_MS = 120_000;
+    private static final long WORLD_WAIT_LIMIT_MS = 180_000;
+    private static final long CLIENT_LIMIT_MS = 720_000;
+    private static final long HEARTBEAT_INTERVAL_MS = 15_000;
     private static final List<Step> STEPS = new ArrayList<>();
     private static final List<Map<String, Object>> RESULTS = new ArrayList<>();
     private static final List<Map<String, Object>> CLEANUP = new ArrayList<>();
@@ -90,7 +94,7 @@ public final class ParityDriver {
     private static EditBox search;
     private static Slot targetSlot;
     private static int ticks, enteredTick, index;
-    private static long started;
+    private static long started, worldRequestedAt, lastHeartbeatAt;
     private static boolean initialized, creating, planned, entered, finished, inputReady;
     private static double movementX, movementZ, maxMovement;
     private static boolean physicalHeld, movementInputSeen;
@@ -119,10 +123,15 @@ public final class ParityDriver {
         try {
             if (!initialized) initialize(mc);
             ticks++;
-            if (System.currentTimeMillis() - started > 1_080_000) throw new IllegalStateException("Physical parity fixture timed out");
+            long now = System.currentTimeMillis();
+            heartbeat(mc, false);
+            if (now - started >= CLIENT_LIMIT_MS) throw new IllegalStateException("Responsive parity client exceeded its 720-second deadline");
             if (!creating) {
+                if (now - started >= TITLE_WAIT_LIMIT_MS) throw new IllegalStateException(
+                        "Title readiness exceeded 120 seconds; screen=" + screenName() + "; overlay=" + overlayName(mc));
                 if (!(mc.screen instanceof TitleScreen) || mc.getOverlay() != null) return;
                 creating = true;
+                worldRequestedAt = now;
                 GameRules rules = new GameRules();
                 rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
                 rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
@@ -130,16 +139,20 @@ public final class ParityDriver {
                 LevelSettings settings = new LevelSettings(WORLD, GameType.SURVIVAL, false,
                         Difficulty.PEACEFUL, true, rules, WorldDataConfiguration.DEFAULT);
                 event("world-create", Map.of("world", WORLD, "synthetic", true));
+                heartbeat(mc, true);
                 mc.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(1211249L, false, false),
                         WorldPresets::createNormalWorldDimensions, new TitleScreen());
                 return;
             }
             if (!planned) {
+                if (now - worldRequestedAt >= WORLD_WAIT_LIMIT_MS) throw new IllegalStateException(
+                        "World readiness exceeded 180 seconds; screen=" + screenName() + "; overlay=" + overlayName(mc));
                 if (mc.player == null || mc.level == null || mc.getSingleplayerServer() == null || mc.player.tickCount < 60) return;
                 require(mc.getUser().getName().equals("FlowParityCI"), "Unexpected fixture username");
                 require(mc.gameMode != null && !mc.gameMode.hasInfiniteItems(), "Parity must run in survival");
                 playerId = mc.player.getUUID();
                 plan(); planned = true;
+                heartbeat(mc, true);
             }
             if (index == STEPS.size()) { finish(null); return; }
             Step current = STEPS.get(index);
@@ -177,6 +190,7 @@ public final class ParityDriver {
         initialized = true; started = System.currentTimeMillis();
         event("fixture-start", Map.of("variant", variant, "run", run, "commit", commit,
                 "input", "xdotool XTEST, no programmatic screen event dispatch", "full_pack_parity", false));
+        heartbeat(mc, true);
         writeResult(null, false);
     }
 
@@ -798,6 +812,13 @@ public final class ParityDriver {
         return (AbstractContainerScreen<?>) Minecraft.getInstance().screen;
     }
     private static String screenName() { Screen screen = Minecraft.getInstance().screen; return screen == null ? "none" : screen.getClass().getName(); }
+    private static String overlayName(Minecraft mc) { return mc.getOverlay() == null ? "none" : mc.getOverlay().getClass().getName(); }
+    private static String activeStage() {
+        if (!initialized) return "initializing";
+        if (!creating) return "awaiting-title";
+        if (!planned) return "awaiting-world";
+        return index < STEPS.size() ? STEPS.get(index).name() : "complete";
+    }
     private static boolean physicalW() { return InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), GLFW.GLFW_KEY_W); }
     private static boolean physicalMouse(int button) { return GLFW.glfwGetMouseButton(Minecraft.getInstance().getWindow().getWindow(), button) == GLFW.GLFW_PRESS; }
     private static boolean keysReleased() {
@@ -842,7 +863,29 @@ public final class ParityDriver {
         if (output == null) return;
         Map<String, Object> row = new LinkedHashMap<>(); row.put("event", kind); row.put("tick", ticks); row.putAll(detail);
         Files.writeString(output.resolve("events.jsonl"), LINE.toJson(row) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        if (kind.equals("step-start") || kind.equals("scenario-observed")) System.out.println("FLOW_PARITY " + LINE.toJson(row));
+        if (kind.equals("step-start") || kind.equals("scenario-observed") || kind.equals("heartbeat"))
+            System.out.println("FLOW_PARITY " + LINE.toJson(row));
+    }
+    private static void heartbeat(Minecraft mc, boolean force) throws Exception {
+        if (output == null) return;
+        long now = System.currentTimeMillis();
+        if (!force && now - lastHeartbeatAt < HEARTBEAT_INTERVAL_MS) return;
+        lastHeartbeatAt = now;
+        Map<String, Object> progress = new LinkedHashMap<>();
+        progress.put("timestamp_utc", java.time.Instant.ofEpochMilli(now).toString());
+        progress.put("actual_run", run); progress.put("commit", commit); progress.put("variant", variant);
+        progress.put("elapsed_ms", started == 0 ? 0 : now - started);
+        progress.put("since_world_request_ms", worldRequestedAt == 0 ? 0 : now - worldRequestedAt);
+        progress.put("active_step", activeStage()); progress.put("step_entered", entered);
+        progress.put("step_elapsed_ticks", entered ? ticks - enteredTick : 0);
+        progress.put("screen", screenName()); progress.put("overlay", overlayName(mc));
+        progress.put("player_ready", mc.player != null); progress.put("level_ready", mc.level != null);
+        progress.put("integrated_server_ready", mc.getSingleplayerServer() != null);
+        progress.put("player_tick_count", mc.player == null ? 0 : mc.player.tickCount);
+        progress.put("completed_observations", RESULTS.size()); progress.put("finished", finished);
+        progress.put("deadline_scope", "Responsive client ticks; external workflow timeout still bounds a frozen client or pre-game preparation");
+        Files.writeString(output.resolve("progress.json"), JSON.toJson(progress) + "\n");
+        event("heartbeat", progress);
     }
     private static void writeResult(Throwable failure, boolean complete) throws Exception {
         Map<String, Object> result = new LinkedHashMap<>(IDENTITY);
@@ -863,8 +906,9 @@ public final class ParityDriver {
                 "Equipment is populated with synthetic protected sentinels; proprietary currency/locked/ghost inventories are not instantiated here",
                 "Earlier focused recipe-overlay evidence is separate; no overlay loaded in these focused paired runs"));
         if (failure != null) {
-            result.put("error", failure.toString()); result.put("failed_stage", index < STEPS.size() ? STEPS.get(index).name() : "startup");
+            result.put("error", failure.toString()); result.put("failed_stage", activeStage());
             result.put("screen", screenName());
+            result.put("overlay", overlayName(Minecraft.getInstance()));
             try { result.put("failure_screenshot", capture("failure-observed-frame")); }
             catch (Exception captureFailure) { result.put("failure_capture_error", captureFailure.toString()); }
         }
@@ -875,7 +919,12 @@ public final class ParityDriver {
         finished = true;
         if (inputReady) ParityX11.releaseAll();
         if (failure != null) failure.printStackTrace();
-        try { if (output != null) writeResult(failure, failure == null); }
+        try {
+            if (output != null) {
+                heartbeat(Minecraft.getInstance(), true);
+                writeResult(failure, failure == null);
+            }
+        }
         catch (Throwable reportingFailure) { reportingFailure.printStackTrace(); }
         Minecraft.getInstance().stop();
     }

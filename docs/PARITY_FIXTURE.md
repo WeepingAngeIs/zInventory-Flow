@@ -159,6 +159,24 @@ This is evidence of **shipped defaults**, not the current personal `options.txt`
 Low render distance, muted audio, fixed GUI scale and onboarding suppression
 are disclosed disposable-run presentation settings, not claimed pack defaults.
 
+The generated options file declares Minecraft data version **3955**, matching
+the supplied `defaultoptions/options.txt` (SHA-256
+`6550a6688efaa8ce342ab389cb57d1dfef0f65a39225655daee68db60e5d81f4`).
+The first packaged attempt, [run 46812104777](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46812104777),
+omitted that format field. Both launches loaded their exact pinned mods, then
+Minecraft's old numeric-key migration rejected modern `key.keyboard.*` bindings.
+Neither launch reached a scenario or produced an in-game screenshot; both hit
+the external timeout. That failed startup attempt remains failure evidence and
+does not count toward parity. The subsequent fixture correction changes no
+candidate or dependency JAR bytes.
+
+The diagnostic driver now records startup/world readiness and active-stage
+heartbeats, with deadlines below the external launcher limit. The external
+launcher preserves the full log and may capture a verified visible Minecraft
+window on failure. Such a capture is labeled as an external failure diagnostic,
+never as proof of a passed scenario. If no game window can be verified, it
+records that there is no screenshot.
+
 ## Interpret each comparison at its actual scope
 
 | Scenario | What direct comparison can establish | Deliberate boundary or potential legacy loss |

@@ -72,6 +72,19 @@ PRIOR_EVIDENCE = (
                        "The separate settings visual run is not evidence for the headless tests.",
     },
 )
+PRIOR_FAILED_ATTEMPTS = (
+    {
+        "run": f"https://github.com/{REPOSITORY}/actions/runs/46812104777",
+        "commit": "30610df40501b3a66443cbc034af1f2449e926f5",
+        "artifact": f"https://github.com/{REPOSITORY}/actions/runs/46812104777/artifacts/15573112574",
+        "status": "startup_failed_before_world",
+        "scope": "Both clients reached exact-mod loading, but the generated options file omitted its data version. "
+                 "OptionsKeyLwjgl3Fix attempted to parse key.keyboard.d as a number and failed before a world or scenarios ran.",
+        "completed_scenarios": 0, "screenshot": None,
+        "screenshots": "No screenshot: neither launch produced an in-game capture before the startup failure.",
+        "not_reused_as_passing_evidence": True,
+    },
+)
 LIMITATIONS = (
     "This is a bounded disposable fixture, not the complete Unyielding pack or the current personal profile.",
     "The clients use a NeoForge ModDevGradle launch with a separate diagnostic driver. "
@@ -329,12 +342,14 @@ def index_scenarios(variant: str, report: dict, root: Path, issues: list[str],
 
 
 def index_supplemental(variant: str, report: dict, root: Path, issues: list[str],
-                       capture_records: dict[str, dict], actual_run: str, harness_commit: str) -> None:
+                       capture_records: dict[str, dict], actual_run: str, harness_commit: str,
+                       external: bool = False) -> None:
     values = report.get("supplemental_captures", [])
     if not isinstance(values, list):
         issues.append(variant + ": supplemental captures must be a list")
         values = []
-    values = [dict(value, evidence_kind="setup") for value in values if isinstance(value, dict)]
+    values = [dict(value, evidence_kind="failure" if external else "setup")
+              for value in values if isinstance(value, dict)]
     if isinstance(report.get("failure_screenshot"), str):
         values.append({"file": report["failure_screenshot"], "scenario": report.get("failed_stage", "startup failure"),
                        "screen_class": report.get("screen"), "run": report.get("actual_run"),
@@ -359,16 +374,50 @@ def index_supplemental(variant: str, report: dict, root: Path, issues: list[str]
             issues.append(prefix + "original file is not a PNG")
             continue
         width, height = struct.unpack(">II", data[16:24])
+        digest = hashlib.sha256(data).hexdigest()
+        if external:
+            check(value.get("sha256") == digest and value.get("pixels") == [width, height],
+                  issues, prefix + "external original capture hash or dimensions differ")
+            check(value.get("original_unedited") is True, issues, prefix + "external original-capture status is missing")
         capture_records[relative] = {
             "file": relative, "scenario": str(value.get("scenario", "unidentified")), "variant": variant,
             "screen_class": value.get("screen_class"), "action": None,
             "scope": value.get("scope"), "actual_run": actual_run, "harness_commit": harness_commit,
-            "candidate_commit": CANDIDATE_COMMIT if variant == "candidate" else None,
-            "candidate_sha256": CANDIDATE_SHA256 if variant == "candidate" else None,
-            "sha256": hashlib.sha256(data).hexdigest(), "pixels": [width, height],
-            "capture": "Original in-game framebuffer capture; unchanged", "evidence_kind": value["evidence_kind"],
-            "interpretation": "Supplemental " + value["evidence_kind"] + " evidence only; not a paired action result or headless-test proof.",
+            "candidate_commit": CANDIDATE_COMMIT if variant == "candidate" and not external else None,
+            "candidate_sha256": CANDIDATE_SHA256 if variant == "candidate" and not external else None,
+            "intended_candidate": {"commit": CANDIDATE_COMMIT, "sha256": CANDIDATE_SHA256}
+                                  if variant == "candidate" and external else None,
+            "sha256": digest, "pixels": [width, height],
+            "capture": "Original visible Minecraft X11 window capture; unchanged" if external
+                       else "Original in-game framebuffer capture; unchanged",
+            "source": value.get("source") if external else "Minecraft framebuffer",
+            "evidence_kind": value["evidence_kind"],
+            "interpretation": "External failure diagnostic only; may show loading, an error or title screen. "
+                              "It proves no completed scenario or loaded-package identity." if external else
+                              "Supplemental " + value["evidence_kind"] + " evidence only; not a paired action result or headless-test proof.",
         }
+
+
+def index_external(variant: str, root: Path, issues: list[str], capture_records: dict[str, dict],
+                   actual_run: str, harness_commit: str) -> dict:
+    path = root / variant / "external-diagnostics.json"
+    if not path.exists():
+        return {}
+    report = read_json(path, issues, variant + " external launcher")
+    check(report.get("variant") == variant and run_url(report.get("actual_run")) == actual_run
+          and report.get("commit") == harness_commit, issues, variant + ": external diagnostic identity differs")
+    check(report.get("status") == "external_launch_failure" and report.get("driver_result_modified") is False
+          and report.get("scenario_pass_claimed") is False, issues, variant + ": external diagnostic scope is invalid")
+    # A completed driver result remains intact, but forced/failed process exit
+    # cannot be converted into successful launch completion by this indexer.
+    issues.append(variant + ": external launcher failure: " + str(report.get("reason", "unspecified")))
+    captures = report.get("captures", [])
+    if not isinstance(captures, list):
+        issues.append(variant + ": external diagnostic captures must be a list")
+        captures = []
+    index_supplemental(variant, {"supplemental_captures": captures}, root, issues,
+                       capture_records, actual_run, harness_commit, external=True)
+    return report
 
 
 def outcome_text(row: dict | None) -> str:
@@ -422,12 +471,26 @@ def write_reports(root: Path, summary: dict) -> None:
     else:
         lines += ["Both scheduled launches completed the planned observations, loaded the expected packaged "
                   "controllers and native dependencies, and supplied their recorded safety checks and original captures."]
+    if any(summary["external_launch_diagnostics"].values()):
+        lines += ["", "## External launch diagnostics", "",
+                  "These are failure-only observations from the launcher. They do not replace driver results or prove a passed scenario.", ""]
+        for variant, diagnostic in summary["external_launch_diagnostics"].items():
+            if diagnostic:
+                lines += ["- [" + variant + " diagnostic](" + variant + "/external-diagnostics.json): "
+                          + str(diagnostic.get("reason", "unspecified")) + "; "
+                          + str(diagnostic.get("capture_status", "capture status unavailable")) + ". "
+                          + str(diagnostic.get("no_screenshot_explanation", "Original window capture is indexed separately as failure evidence."))]
     lines += ["", "## Limitations and scope", ""]
     lines += ["- " + text for text in summary["limitations"]]
     lines += ["", "## Earlier evidence reused by reference", ""]
     for prior in PRIOR_EVIDENCE:
         lines += ["- [Run " + prior["run"].rsplit("/", 1)[-1] + "](" + prior["run"] + "), commit `"
                   + prior["commit"] + "`: " + prior["scope"] + " " + prior["screenshots"] + " " + prior["reuse"]]
+    lines += ["", "## Earlier failed attempt — not passing evidence", ""]
+    for attempt in PRIOR_FAILED_ATTEMPTS:
+        lines += ["- [Run " + attempt["run"].rsplit("/", 1)[-1] + "](" + attempt["run"] + "), commit `"
+                  + attempt["commit"] + "`, [artifact 15573112574](" + attempt["artifact"] + "): "
+                  + attempt["scope"] + " Zero completed scenarios. " + attempt["screenshots"]]
     lines += ["", "No headless tests are newly executed by this comparison. Historical headless results have "
               "logs/results and no screenshot. New PNGs belong only to the scenarios and actual run identified in the index.", "",
               "## Files", "", "- [Candidate observations](candidate/result.json)",
@@ -460,22 +523,24 @@ def write_reports(root: Path, summary: dict) -> None:
                  + '</td><td>' + escape(pair["scope"]) + '</td></tr>']
     page += ['</table><h2>Integrity and limitations</h2><ul>']
     page += ['<li>' + escape(text) + '</li>' for text in summary["integrity_issues"] + summary["limitations"]]
-    page += ['</ul><h2>Original in-game captures</h2>',
-             '<p>All captures below retain their original bytes. Visual state is accompanied by the action observations '
-             'and authoritative snapshots. No headless test is represented by a screenshot.</p>']
+    page += ['</ul><h2>Original game and diagnostic captures</h2>',
+             '<p>All captures below retain their original bytes. Scenario captures accompany the action observations '
+             'and authoritative snapshots. External window diagnostics identify failure scope and prove no scenario. '
+             'No headless test is represented by a screenshot.</p>']
     for shot in summary["original_captures"]:
         pair = next((item for item in summary["comparisons"] if item["id"] == shot["scenario"]), {})
+        controller_identities = ", ".join(mod_id + " " + str(identity["sha256"])
+                                         for mod_id, identity in summary["loaded_package_identities"].get(shot["variant"], {}).items()
+                                         if mod_id in LEGACY_IDS | {"inventoryflow"} and identity.get("sha256"))
         page += ['<figure><a href="' + escape(shot["file"], quote=True) + '"><img loading="lazy" src="'
                  + escape(shot["file"], quote=True) + '" alt="' + escape(shot["variant"] + " — " + shot["scenario"], quote=True)
                  + '"></a><figcaption><strong>' + escape(shot["variant"] + " — " + shot["scenario"])
                  + '</strong><br>' + escape(str(shot["scope"])) + '<br>'
                  + escape(pair.get("description", "Supplemental " + shot.get("evidence_kind", "unpaired") + " evidence; not a paired comparison"))
-                 + '<br>Actual screen <code>' + escape(str(shot["screen_class"])) + '</code><br><a href="'
+                 + '<br>Actual screen <code>' + escape(str(shot["screen_class"] or "Not identified; external window diagnostic")) + '</code><br><a href="'
                  + escape(shot["actual_run"], quote=True) + '">Actual capture run</a> · harness commit <code>'
                  + escape(shot["harness_commit"]) + '</code><br>Controller JAR identities: '
-                 + escape(", ".join(mod_id + " " + str(identity["sha256"])
-                                    for mod_id, identity in summary["loaded_package_identities"].get(shot["variant"], {}).items()
-                                    if mod_id in LEGACY_IDS | {"inventoryflow"}))
+                 + escape(controller_identities or "Not established by this launch diagnostic; expected fixture identities are recorded separately")
                  + '<br><small>' + escape(shot["interpretation"]) + '<br>Original PNG · '
                  + str(shot["pixels"][0]) + ' × ' + str(shot["pixels"][1]) + ' · SHA-256 '
                  + shot["sha256"] + '</small></figcaption></figure>']
@@ -486,6 +551,12 @@ def write_reports(root: Path, summary: dict) -> None:
         page += ['<li><a href="' + escape(prior["run"], quote=True) + '">Run ' + prior["run"].rsplit("/", 1)[-1]
                  + '</a> · commit <code>' + prior["commit"] + '</code>: ' + escape(prior["scope"] + " " + prior["screenshots"])
                  + '</li>']
+    page += ['</ul><h2>Earlier failed attempt — not passing evidence</h2><ul>']
+    for attempt in PRIOR_FAILED_ATTEMPTS:
+        page += ['<li><a href="' + escape(attempt["run"], quote=True) + '">Run ' + attempt["run"].rsplit("/", 1)[-1]
+                 + '</a> · commit <code>' + attempt["commit"] + '</code> · <a href="'
+                 + escape(attempt["artifact"], quote=True) + '">Artifact 15573112574</a>: '
+                 + escape(attempt["scope"] + " Zero completed scenarios. " + attempt["screenshots"]) + '</li>']
     page += ['</ul></html>']
     (root / "index.html").write_text("\n".join(page) + "\n", encoding="utf-8")
     checksums = [shot["sha256"] + "  " + shot["file"] for shot in summary["original_captures"]]
@@ -520,7 +591,7 @@ def main() -> int:
     check(deliverable_verified, issues, "artifact: exact packaged candidate deliverable is missing or differs")
     current_run = run_url(os.environ.get("GITHUB_RUN_ID"))
     harness_commit = os.environ.get("GITHUB_SHA", "")
-    reports, indexed, identities = {}, {}, {}
+    reports, indexed, identities, external = {}, {}, {}, {}
     capture_records: dict[str, dict] = {}
     for variant in ("candidate", "legacy"):
         report = read_json(root / variant / "result.json", issues, variant)
@@ -528,6 +599,7 @@ def main() -> int:
         identities[variant] = verify_identity(variant, report, fixture, issues)
         indexed[variant] = index_scenarios(variant, report, root, issues, capture_records, current_run, harness_commit)
         index_supplemental(variant, report, root, issues, capture_records, current_run, harness_commit)
+        external[variant] = index_external(variant, root, issues, capture_records, current_run, harness_commit)
     for mod_id in sorted(NATIVE_IDS):
         a, b = identities["candidate"].get(mod_id, {}), identities["legacy"].get(mod_id, {})
         check(bool(a.get("sha256")) and a.get("sha256") == b.get("sha256"), issues,
@@ -582,10 +654,12 @@ def main() -> int:
         "loaded_package_identities": identities, "comparisons": comparisons,
         "actual_runtime_versions": {variant: report.get("runtime_versions", {}) for variant, report in reports.items()},
         "supplemental_input_safety": {variant: report.get("input_cleanup", []) for variant, report in reports.items()},
+        "external_launch_diagnostics": external,
         "classification_counts": counts, "legacy_functions_absent_in_candidate": losses,
         "functions_not_demonstrated_in_both": incomplete_functions,
         "integrity_issues": issues, "original_captures": sorted(capture_records.values(), key=lambda item: item["file"]),
         "prior_evidence_reused_by_reference": list(PRIOR_EVIDENCE),
+        "prior_failed_attempts": list(PRIOR_FAILED_ATTEMPTS),
         "headless": {"new_checks": 0, "screenshot": None,
                      "scope": "Historical headless logs/results are linked with their actual runs. No new headless screenshot exists."},
         "full_pack_parity": False, "removal_clearance": False, "limitations": limitations,

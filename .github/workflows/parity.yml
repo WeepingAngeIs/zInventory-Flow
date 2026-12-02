@@ -36,20 +36,14 @@ jobs:
         id: display
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
+          sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
       - name: Actual packaged Inventory Flow client launch
         id: candidate
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
         run: |
-          mkdir -p parity-evidence/candidate
-          set +e
-          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon -p parity-harness runCandidateClient > parity-evidence/candidate/launch.log 2>&1
-          result=$?
-          set -e
-          if [ "$result" -ne 0 ]; then tail -80 parity-evidence/candidate/launch.log; exit "$result"; fi
-          test -f parity-evidence/candidate/result.json
+          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' bash scripts/run_parity_client.sh candidate
       - name: Four legacy input mods in a separate client launch
         id: legacy
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
@@ -57,13 +51,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
         run: |
-          mkdir -p parity-evidence/legacy
-          set +e
-          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon -p parity-harness runLegacyClient > parity-evidence/legacy/launch.log 2>&1
-          result=$?
-          set -e
-          if [ "$result" -ne 0 ]; then tail -80 parity-evidence/legacy/launch.log; exit "$result"; fi
-          test -f parity-evidence/legacy/result.json
+          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' bash scripts/run_parity_client.sh legacy
       - name: Compare observed behavior and index original screenshots
         if: always()
         run: python3 scripts/summarize_parity.py --evidence parity-evidence
