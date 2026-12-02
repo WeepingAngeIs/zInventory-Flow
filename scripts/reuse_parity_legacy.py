@@ -94,6 +94,14 @@ def verify_sources(workspace: Path) -> list[dict]:
             first, second = python_function(prior, "write_settings"), python_function(current, "write_settings")
             require(first == second, "audited_settings_writer_changed")
             records.append({"path": path, "method": "write_settings", "sha256": sha256(first.encode()), "comparison": "identical"})
+        elif path.endswith("ParityX11.java"):
+            # Tab is used only by the new native focus guard. The complete input
+            # implementation for every original paired scenario stays identical.
+            addition = '            case GLFW.GLFW_KEY_TAB -> "Tab";\n'
+            require(addition not in prior and current.count(addition) == 1
+                    and current.replace(addition, "") == prior, "physical_input_implementation_changed:" + path)
+            records.append({"path": path, "sha256": sha256(prior.encode()),
+                            "comparison": "identical baseline input implementation; additive Tab mapping for new guard only"})
         else:
             require(prior == current, "physical_input_implementation_changed:" + path)
             records.append({"path": path, "sha256": sha256(prior.encode()), "comparison": "identical"})

@@ -92,9 +92,14 @@ public final class RegionPolicy {
 
     public static boolean plain(Slot slot) {
         Minecraft mc = Minecraft.getInstance();
-        return mc.player != null && slot.getClass() == Slot.class && slot.isActive() && !slot.isFake()
-                && slot.mayPickup(mc.player) && slot.allowModification(mc.player)
-                && slot.x >= 0 && slot.y >= 0;
+        if (mc.player == null || slot == null || slot.getClass() != Slot.class || !slot.isActive() || slot.isFake()
+                || !slot.mayPickup(mc.player) || !slot.allowModification(mc.player)) return false;
+        // owo positions slots relative to the vanilla GUI origin; a visible
+        // ordinary slot can therefore have a negative relative coordinate.
+        // Only the audited native screen gets a rendered-identity check instead.
+        if (mc.screen instanceof AbstractContainerScreen<?> screen && NativeScreenPolicy.isExperimental(screen))
+            return NativeScreenPolicy.renderedPlayerSlot(screen, slot);
+        return slot.x >= 0 && slot.y >= 0;
     }
 
     public static boolean accepts(Slot slot, ItemStack stack) {

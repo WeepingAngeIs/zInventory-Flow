@@ -1040,7 +1040,40 @@ public final class ParityDriver {
         }), () -> { if (serverWork == null || !serverWork.isDone()) return false; serverWork.join(); return true; });
     }
 
-    private static void mousePressed(ScreenEvent.MouseButtonPressed.Pre event) { inputEvent("mouse_pressed", Map.of("button", event.getButton(), "x", event.getMouseX(), "y", event.getMouseY(), "canceled", event.isCanceled())); }
+    private static void mousePressed(ScreenEvent.MouseButtonPressed.Pre event) {
+        inputEvent("mouse_pressed", Map.of("button", event.getButton(), "x", event.getMouseX(), "y", event.getMouseY(), "canceled", event.isCanceled()));
+        // Read the native renderer only. This does not call Flow, replace a slot,
+        // change focus, or substitute for the physical action being measured.
+        if (!initialized || finished || !screenName().equals(EXPERIMENTAL)) return;
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            int left = (Integer) field(container(), "leftPos"), top = (Integer) field(container(), "topPos");
+            Object root = owoRoot();
+            var childAt = Class.forName("io.wispforest.owo.ui.core.ParentComponent").getMethod("childAt", int.class, int.class);
+            List<Map<String, Object>> slots = new ArrayList<>();
+            for (Slot slot : container().getMenu().slots) {
+                if (slot.container != mc.player.getInventory() || slot.getContainerSlot() < 9 || slot.getContainerSlot() >= 36) continue;
+                Object leaf = childAt.invoke(root, left + slot.x + 8, top + slot.y + 8);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("menu_slot", slot.index); row.put("inventory_slot", slot.getContainerSlot());
+                row.put("relative_x", slot.x); row.put("relative_y", slot.y);
+                row.put("gui_x", left + slot.x); row.put("gui_y", top + slot.y);
+                row.put("slot_class", slot.getClass().getName()); row.put("active", slot.isActive());
+                row.put("fake", slot.isFake()); row.put("may_pickup", slot.mayPickup(mc.player));
+                row.put("allow_modification", slot.allowModification(mc.player));
+                row.put("topmost_component", leaf == null ? "none" : leaf.getClass().getName());
+                row.put("topmost_slot_identity", leaf != null && leaf.getClass().getName().equals(EXPERIMENTAL + "$ExtendedSlotComponent")
+                        && leaf.getClass().getMethod("slot").invoke(leaf) == slot);
+                slots.add(row);
+            }
+            event("native-slot-geometry", Map.of("scenario", scene == null ? "setup" : scene.id(),
+                    "left", left, "top", top, "width", container().width, "height", container().height,
+                    "physical_button", event.getButton(), "input_canceled", event.isCanceled(), "ordinary_main_slots", slots));
+        } catch (Exception unavailable) {
+            try { event("native-slot-geometry-unavailable", Map.of("exception", unavailable.getClass().getName())); }
+            catch (Exception writeFailure) { throw new IllegalStateException("Could not retain native diagnostic", writeFailure); }
+        }
+    }
     private static void mouseReleased(ScreenEvent.MouseButtonReleased.Pre event) { inputEvent("mouse_released", Map.of("button", event.getButton(), "canceled", event.isCanceled())); }
     private static void mouseDragged(ScreenEvent.MouseDragged.Pre event) { inputEvent("mouse_dragged", Map.of("x", event.getMouseX(), "y", event.getMouseY(), "canceled", event.isCanceled())); }
     private static void mouseScrolled(ScreenEvent.MouseScrolled.Pre event) { inputEvent("mouse_scrolled", Map.of("delta_y", event.getScrollDeltaY(), "canceled", event.isCanceled())); }

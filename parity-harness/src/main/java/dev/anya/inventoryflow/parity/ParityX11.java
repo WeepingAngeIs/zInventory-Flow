@@ -62,6 +62,7 @@ final class ParityX11 {
             case GLFW.GLFW_KEY_SPACE -> "space";
             case GLFW.GLFW_KEY_ENTER -> "Return";
             case GLFW.GLFW_KEY_ESCAPE -> "Escape";
+            case GLFW.GLFW_KEY_TAB -> "Tab";
             case GLFW.GLFW_KEY_BACKSPACE -> "BackSpace";
             case GLFW.GLFW_KEY_LEFT_SHIFT -> "Shift_L";
             case GLFW.GLFW_KEY_LEFT_CONTROL -> "Control_L";

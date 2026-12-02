@@ -1,6 +1,7 @@
 package dev.anya.inventoryflow.client;
 
 import dev.anya.inventoryflow.config.FlowConfig;
+import dev.anya.inventoryflow.mixin.ContainerScreenAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -134,6 +135,23 @@ public final class NativeScreenPolicy {
     }
 
     static boolean owoPointerIsSlot(Screen screen, Slot slot, double x, double y) {
+        return slot != null && RegionPolicy.plain(slot) && owoComponentIsSlot(screen, slot, x, y);
+    }
+
+    /** A native-relative negative coordinate is safe only for a visible real player slot. */
+    static boolean renderedPlayerSlot(AbstractContainerScreen<?> screen, Slot slot) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!isExperimental(screen) || !accessories(screen) || mc.player == null
+                || slot.container != mc.player.getInventory() || slot.getContainerSlot() < 9 || slot.getContainerSlot() >= 36
+                || slot.index < 0 || slot.index >= screen.getMenu().slots.size()
+                || screen.getMenu().slots.get(slot.index) != slot) return false;
+        ContainerScreenAccess origin = (ContainerScreenAccess) screen;
+        long x = (long) origin.flow$leftPos() + slot.x, y = (long) origin.flow$topPos() + slot.y;
+        return x >= 0 && y >= 0 && x + 16 <= screen.width && y + 16 <= screen.height
+                && owoComponentIsSlot(screen, slot, x + 8, y + 8);
+    }
+
+    private static boolean owoComponentIsSlot(Screen screen, Slot slot, double x, double y) {
         GuiEventListener adapter = owoAdapter(screen);
         if (adapter == null || slot == null) return false;
         for (GuiEventListener child : screen.children()) {
@@ -145,7 +163,7 @@ public final class NativeScreenPolicy {
             // childAt returns the topmost leaf: a popup, label or button over a
             // slot fails this identity check rather than being clicked through.
             return child != null && child.getClass().getName().equals(ACCESSORIES_SLOT)
-                    && access.slot().invoke(child) == slot && RegionPolicy.plain(slot);
+                    && access.slot().invoke(child) == slot;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return false;
         }
