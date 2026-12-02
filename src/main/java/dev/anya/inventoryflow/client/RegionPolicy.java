@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Exact vanilla screen/menu pairs only. No subclass guesses and no custom-slot opt-in. */
+/** Exact audited screen/menu pairs only. No subclass guesses or custom-slot opt-in. */
 public final class RegionPolicy {
     private RegionPolicy() {}
 
@@ -35,6 +35,7 @@ public final class RegionPolicy {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.isSpectator() || mc.player.isCreative()
                 || mc.player.containerMenu != screen.getMenu()) return null;
+        if (NativeScreenPolicy.isAccessories(screen)) return accessoriesPlayerSlots(screen);
         if (!ContainerOriginGuard.accepts(screen)) return null;
         AbstractContainerMenu menu = screen.getMenu();
         int containerSize;
@@ -66,6 +67,27 @@ public final class RegionPolicy {
         }
         if (main.size() != 27 || hotbar.size() != 9 || container.size() != containerSize) return null;
         return new Regions(main, hotbar, container);
+    }
+
+    private static Regions accessoriesPlayerSlots(AbstractContainerScreen<?> screen) {
+        if (!NativeScreenPolicy.accessories(screen)) return null;
+        var inventory = Minecraft.getInstance().player.getInventory();
+        List<Slot> main = new ArrayList<>();
+        boolean[] indices = new boolean[36];
+        var slots = screen.getMenu().slots;
+        if (slots.size() < 36 || slots.size() > 512) return null;
+        for (int position = 0; position < slots.size(); position++) {
+            Slot slot = slots.get(position);
+            if (slot.index != position) return null;
+            if (slot.container != inventory || slot.getContainerSlot() < 9 || slot.getContainerSlot() >= 36) continue;
+            int index = slot.getContainerSlot();
+            if (!plain(slot) || indices[index]) return null;
+            indices[index] = true;
+            main.add(slot);
+        }
+        // Only the complete, ordinary 27-slot main inventory. Hotbar, crafting,
+        // armor, offhand, accessories and every proxy/custom slot stay outside.
+        return main.size() == 27 ? new Regions(main, List.of(), List.of()) : null;
     }
 
     public static boolean plain(Slot slot) {

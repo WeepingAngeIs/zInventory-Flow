@@ -25,11 +25,28 @@ final class FlowConfigTest {
     void unknownScreensCannotBeGrantedByAConfigEntry() {
         FlowConfig config = new FlowConfig();
         config.movementEnabled = true;
-        for (String unknown : new String[]{STORAGE, ACCESSORIES, INVENTORY + "Subclass", "custom.currency.Screen"}) {
+        for (String unknown : new String[]{STORAGE + "Subclass", ACCESSORIES + "Subclass", INVENTORY + "Subclass", "custom.currency.Screen"}) {
             config.movementScreens.add(unknown);
             assertFalse(config.itemsEnabledFor(unknown));
             assertFalse(config.movementEnabledFor(unknown));
         }
+    }
+
+    @Test
+    void nativeControlsHaveSeparateScopeAndMovementStillStartsOff() {
+        FlowConfig config = new FlowConfig();
+        assertTrue(config.itemsEnabledFor(ACCESSORIES));
+        assertFalse(config.itemsEnabledFor(STORAGE));
+        assertFalse(config.movementEnabledFor(ACCESSORIES));
+        assertFalse(config.movementEnabledFor(STORAGE));
+        config.movementEnabled = true;
+        assertTrue(config.movementEnabledFor(ACCESSORIES));
+        assertTrue(config.movementEnabledFor(STORAGE));
+        config.disabledScreens.clear();
+        assertFalse(config.itemsEnabledFor(STORAGE), "Config cannot grant automation to Storage proxy slots");
+        config.movementScreens.remove(ACCESSORIES);
+        assertFalse(config.movementEnabledFor(ACCESSORIES));
+        assertTrue(config.itemsEnabledFor(ACCESSORIES));
     }
 
     @Test

@@ -20,8 +20,6 @@ import java.util.zip.ZipFile;
 
 /** Read-only physical-package proof for the separate hosted diagnostic driver. */
 final class ParityProvenance {
-    private static final String CANDIDATE_SHA256 = "ba4f4457ffe9fac527bbb4af701278334546889b65bc737da31023025749dbd3";
-    private static final String CANDIDATE_COMMIT = "85d3375bb2c185adb1232de58324a74dbf7ba066";
     private static final String CANDIDATE_CLASS = "dev.anya.inventoryflow.InventoryFlow";
     private static final Set<String> LEGACY = Set.of("mousetweaks", "mousetweaks_x_accessories_fix", "invmove", "invmove_compat");
     private static final Set<String> NATIVE = Set.of("accessories", "anyastorage", "owo", "accessories_compat_layer", "cloth_config");
@@ -144,17 +142,25 @@ final class ParityProvenance {
                 "java_vendor", System.getProperty("java.vendor")));
         if (variant.equals("candidate")) {
             Map<String, Object> candidate = records.get("inventoryflow");
-            require(CANDIDATE_SHA256.equals(candidate.get("sha256")), "Wrong existing candidate bytes");
-            require(CANDIDATE_COMMIT.equals(fixture.get("candidate_commit").getAsString()), "Wrong candidate source commit");
-            require(!fixture.get("candidate_rebuilt").getAsBoolean(), "Candidate was rebuilt instead of reused");
+            JsonObject deliverable = fixture.getAsJsonObject("candidate_deliverable");
+            String sourceCommit = System.getenv("GITHUB_SHA"), sourceRun = System.getenv("GITHUB_RUN_ID");
+            require(deliverable.get("sha256").getAsString().equals(candidate.get("sha256")), "Tested JAR differs from deliverable");
+            require(sourceCommit.equals(fixture.get("candidate_commit").getAsString())
+                            && sourceCommit.equals(deliverable.get("source_commit").getAsString())
+                            && sourceRun.equals(deliverable.get("source_run_id").getAsString()), "Wrong hosted candidate provenance");
+            require(fixture.get("candidate_rebuilt").getAsBoolean() && "0.1.0-beta.2".equals(candidate.get("version")),
+                    "Native parity requires this run's newly packaged beta.2 candidate");
+            Path delivered = evidence.resolve(deliverable.get("path").getAsString()).toRealPath();
+            require(delivered.getParent().equals(evidence.resolve("jar"))
+                    && sha256(delivered).equals(candidate.get("sha256")), "Delivered and loaded physical JAR bytes differ");
             Map<String, Object> packaged = new LinkedHashMap<>();
             packaged.put("file", Path.of((String) candidate.get("source_path")).getFileName().toString());
             packaged.put("source_path", candidate.get("source_path"));
             packaged.put("sha256", candidate.get("sha256"));
             packaged.put("loaded_from_mods", true);
-            packaged.put("candidate_commit", CANDIDATE_COMMIT);
-            packaged.put("candidate_build_run", "46526610693");
-            packaged.put("candidate_artifact_id", "15430147188");
+            packaged.put("candidate_commit", sourceCommit);
+            packaged.put("candidate_build_run", sourceRun);
+            packaged.put("candidate_artifact_scope", "This run's consolidated native-parity evidence artifact");
             packaged.put("production_class", CANDIDATE_CLASS);
             result.put("packaged_candidate", packaged);
         }

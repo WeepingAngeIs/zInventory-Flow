@@ -80,6 +80,8 @@ public final class ContainerOriginGuard {
             kind = Kind.HOPPER;
         } else if (state.is(Blocks.DISPENSER) || state.is(Blocks.DROPPER)) {
             kind = Kind.DISPENSER;
+        } else if (NativeScreenPolicy.storageBlock(state)) {
+            kind = Kind.STORAGE_CUBE;
         } else {
             return;
         }
@@ -147,6 +149,7 @@ public final class ContainerOriginGuard {
                     && menu.slots.size() == 5 + 36;
             case DISPENSER -> screen.getClass() == DispenserScreen.class && menu.getClass() == DispenserMenu.class
                     && menu.slots.size() == 9 + 36;
+            case STORAGE_CUBE -> NativeScreenPolicy.storagePair(screen);
         };
     }
 
@@ -155,7 +158,7 @@ public final class ContainerOriginGuard {
         return state.is(Blocks.BARREL) ? state.setValue(BarrelBlock.OPEN, false) : state;
     }
 
-    private enum Kind { CHEST, HOPPER, DISPENSER }
+    private enum Kind { CHEST, HOPPER, DISPENSER, STORAGE_CUBE }
     private record Origin(ClientLevel level, ClientPacketListener connection, BlockPos position,
                           BlockState state, BlockPos partner, BlockState partnerState,
                           Kind kind, int rows, long createdTick) {}

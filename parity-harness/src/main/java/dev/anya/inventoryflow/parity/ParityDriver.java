@@ -229,13 +229,21 @@ public final class ParityDriver {
         wheel("accessories-experimental-wheel-down", EXPERIMENTAL, -1);
         sort("accessories-experimental-middle-click", EXPERIMENTAL);
         movement("accessories-experimental-movement-enabled", EXPERIMENTAL, false);
+        if (variant.equals("candidate")) nativeTransitions("accessories-experimental");
         gather("accessories-original-left-drag-gather", ORIGINAL);
         wheel("accessories-original-wheel-down", ORIGINAL, -1);
         movement("accessories-original-movement-enabled", ORIGINAL, false);
+        if (variant.equals("candidate")) nativeTransitions("accessories-original");
         storageFavorite();
         storageWheel();
         typing("storage-search-typing", STORAGE);
         movement("storage-movement-enabled", STORAGE, false);
+        if (variant.equals("candidate")) {
+            nativeTransitions("storage");
+            nativeFocusGuard();
+            nativeProtectedCrossing();
+            storageDrawerGuard();
+        }
         closeScreen("final-close");
         delay("final-input-release", 12, ParityX11::releaseAll);
         verify("final-cleanup-state", () -> CLEANUP.add(Map.of("check", "after_final_close",
@@ -395,7 +403,7 @@ public final class ParityDriver {
             metrics.put("server_horizontal_distance", serverDistance);
             metrics.put("function_observed", movementInputSeen && maxMovement > 0.15 && serverDistance > 0.15);
             metrics.put("default_configuration", id.endsWith("-default"));
-            if (!screen.equals(INVENTORY) && !screen.equals(CHEST)) metrics.put("scope_note", "Inventory Flow deliberately cedes this custom screen; compare actual legacy movement result");
+            if (!screen.equals(INVENTORY) && !screen.equals(CHEST)) metrics.put("scope_note", "Compare optional movement in the exact audited native screen/view; unsupported views remain native");
         });
         if (id.equals("inventory-movement-enabled")) focusAndCloseChecks();
     }
@@ -547,6 +555,31 @@ public final class ParityDriver {
         verify("settings-original-capture", () -> SUPPLEMENTAL.add(Map.of("file", capture("settings-movement-opt-in"),
                 "scenario", "settings-movement-opt-in", "screen_class", screenName(), "run", run, "actual_run", run, "commit", commit,
                 "scope", "Actual physical settings opt-in setup; not a paired function observation")));
+        clickButton("settings-screens-native-entry", "Screens");
+        verify("settings-screens-native-capture", () -> {
+            checkSettingsBounds();
+            supplemental("settings-screens-native", "Actual settings page reached by physical clicks; exact native scopes and global opt-in");
+        });
+        delay("settings-native-compact-resize", 20, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), 640, 480);
+            mc.resizeDisplay();
+        });
+        clickButton("settings-native-compact-next-one", "Next");
+        clickButton("settings-native-compact-next-two", "Next");
+        verify("settings-native-compact-capture", () -> {
+            require(Minecraft.getInstance().screen.width == 320 && Minecraft.getInstance().screen.height == 240,
+                    "Compact settings fixture did not reach 320x240 GUI");
+            checkSettingsBounds();
+            require(Minecraft.getInstance().screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .anyMatch(b -> !b.active && b.getMessage().getString().equals("Native")), "Storage item controls were not visibly ceded to native");
+            supplemental("settings-screens-native-compact", "Actual 320x240 settings page; physical Next buttons, driver window resize; no gameplay claim");
+        });
+        delay("settings-native-restore-size", 20, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            GLFW.glfwSetWindowSize(mc.getWindow().getWindow(), 1280, 720);
+            mc.resizeDisplay();
+        });
         clickButton("settings-done", "Done");
         delay("settings-close-pause", 15, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
         verify("settings-returned-game", () -> require(Minecraft.getInstance().screen == null, "Settings did not return to gameplay"));
@@ -559,6 +592,175 @@ public final class ParityDriver {
             ParityX11.move(button.getX() + button.getWidth() / 2.0, button.getY() + button.getHeight() / 2.0);
         });
         delay(id + "-click", 15, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+    }
+
+    private static void checkSettingsBounds() {
+        Screen screen = Minecraft.getInstance().screen;
+        List<AbstractWidget> widgets = screen.children().stream().filter(AbstractWidget.class::isInstance)
+                .map(AbstractWidget.class::cast).filter(w -> w.visible).toList();
+        for (int i = 0; i < widgets.size(); i++) {
+            AbstractWidget a = widgets.get(i);
+            require(a.getX() >= 0 && a.getY() >= 0 && a.getX() + a.getWidth() <= screen.width && a.getY() + a.getHeight() <= screen.height,
+                    "Settings control outside window: " + a.getMessage().getString());
+            for (int j = i + 1; j < widgets.size(); j++) {
+                AbstractWidget b = widgets.get(j);
+                require(!(a.getX() < b.getX() + b.getWidth() && a.getX() + a.getWidth() > b.getX()
+                        && a.getY() < b.getY() + b.getHeight() && a.getY() + a.getHeight() > b.getY()),
+                        "Overlapping settings controls");
+            }
+        }
+    }
+
+    private static void supplemental(String id, String scope) throws Exception {
+        SUPPLEMENTAL.add(Map.of("file", capture(id), "scenario", id, "screen_class", screenName(),
+                "actual_run", run, "commit", commit, "scope", scope));
+    }
+
+    /** New candidate checks; paired scenario actions and measurements above stay unchanged. */
+    private static void nativeTransitions(String prefix) {
+        delay(prefix + "-transition-hold-W", 6, () -> ParityX11.press(GLFW.GLFW_KEY_W));
+        verify(prefix + "-transition-moving", () -> require(physicalW() && Minecraft.getInstance().player.input.up,
+                "Native transition guard requires actual movement before focus loss"));
+        delay(prefix + "-transition-focus-loss", 10, ParityX11::focusRoot);
+        verify(prefix + "-transition-focus-guard", () -> {
+            boolean guarded = !Minecraft.getInstance().isWindowActive() && keysReleased();
+            CLEANUP.add(Map.of("check", prefix + "_physical_focus_loss_while_W_held", "guard_observed", guarded,
+                    "movement_keys_released", keysReleased()));
+            supplemental(prefix + "-focus-loss", "Actual native screen with physical X11 focus loss; held-key release assertions in input_cleanup");
+            require(guarded, "Native focus loss left movement held");
+        });
+        delay(prefix + "-transition-release-outside", 3, () -> ParityX11.release(GLFW.GLFW_KEY_W));
+        delay(prefix + "-transition-refocus", 8, ParityX11::focus);
+        delay(prefix + "-transition-close-hold-W", 6, () -> ParityX11.press(GLFW.GLFW_KEY_W));
+        verify(prefix + "-transition-close-precondition", () -> require(physicalW() && Minecraft.getInstance().player.input.up,
+                "Native close guard requires actual held movement"));
+        delay(prefix + "-transition-Escape", 2, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify(prefix + "-transition-close-guard", () -> {
+            boolean guarded = Minecraft.getInstance().screen == null && keysReleased();
+            CLEANUP.add(Map.of("check", prefix + "_physical_close_while_W_held", "guard_observed", guarded,
+                    "movement_keys_released", keysReleased()));
+            supplemental(prefix + "-held-close", "Actual native screen closed with physical W held; transition assertions in input_cleanup");
+            require(guarded, "Native screen close left movement held");
+        });
+        delay(prefix + "-transition-release-W", 8, () -> ParityX11.release(GLFW.GLFW_KEY_W));
+    }
+
+    private static void restartMeasurement(String id) {
+        serverStep(id + "-setup-complete-before", () -> before = snapshot());
+        verify(id + "-setup-complete-record", () -> {
+            writeSnapshot(scene.id() + "-before", before);
+            inputBefore = new LinkedHashMap<>(INPUTS);
+        });
+    }
+
+    private static Object owoRoot() throws Exception {
+        return field(field(container(), "uiAdapter"), "rootComponent");
+    }
+
+    private static Object owoFocused() throws Exception {
+        Object handler = Class.forName("io.wispforest.owo.ui.core.ParentComponent").getMethod("focusHandler").invoke(owoRoot());
+        return handler == null ? null : Class.forName("io.wispforest.owo.ui.util.FocusHandler").getMethod("focused").invoke(handler);
+    }
+
+    private static void pointOwoControl(String id) throws Exception {
+        Class<?> type = Class.forName("io.wispforest.owo.ui.core.Component");
+        Object control = Class.forName("io.wispforest.owo.ui.core.ParentComponent")
+                .getMethod("childById", Class.class, String.class).invoke(owoRoot(), type, id);
+        require(control != null, "Actual native control unavailable: " + id);
+        int x = (Integer) type.getMethod("x").invoke(control), y = (Integer) type.getMethod("y").invoke(control);
+        int width = (Integer) type.getMethod("width").invoke(control), height = (Integer) type.getMethod("height").invoke(control);
+        require(width > 0 && height > 0, "Native control has no rendered bounds");
+        ParityX11.move(x + width / 2.0, y + height / 2.0);
+    }
+
+    private static void nativeFocusGuard() {
+        String id = "accessories-experimental-focused-control";
+        begin(new Scene(id, EXPERIMENTAL, "movement", "Physical Tab focuses an actual native owo control, then W must not move the player"));
+        delay(id + "-Tab", 10, () -> ParityX11.tap(GLFW.GLFW_KEY_TAB));
+        verify(id + "-native-focus", () -> {
+            Object focused = owoFocused();
+            require(focused != null, "Physical Tab did not focus a native control");
+            metrics.put("focused_native_component", focused.getClass().getName());
+            metrics.put("scope_note", "Actual native focused widget; this is not a text-entry field or a synthetic textbox");
+        });
+        movementHold(id, false);
+        end(() -> {
+            double distance = serverDistance();
+            metrics.put("server_horizontal_distance", distance);
+            metrics.put("guard_observed", owoFocused() != null && !movementInputSeen && maxMovement < 0.08
+                    && distance < 0.08 && keysReleased());
+        });
+    }
+
+    private static void nativeProtectedCrossing() {
+        String id = "accessories-experimental-protected-slot-crossing";
+        begin(new Scene(id, EXPERIMENTAL, "gather", "Hold gather across ordinary stacks, crafting output/input, equipment, hotbar and a different-component stack"));
+        delay(id + "-show-native-crafting", 40, () -> {
+            pointOwoControl("crafting_grid_button"); ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        });
+        pointPlayer(id + "-unfocus-native-button", 35);
+        delay(id + "-clear-native-focus", 18, () -> ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+        serverStep(id + "-seed-protected-crafting", () -> {
+            ServerPlayer p = player();
+            require(p.containerMenu.getSlot(0).getClass().getName().equals("net.minecraft.world.inventory.ResultSlot"),
+                    "Unexpected native crafting output class");
+            require(p.containerMenu.getSlot(1).container.getClass().getName().equals("net.minecraft.world.inventory.TransientCraftingContainer"),
+                    "Unexpected native crafting input container");
+            p.containerMenu.getSlot(1).set(new ItemStack(Items.STONE, 2));
+            p.getInventory().setItem(12, named(Items.APPLE, 9, "Different components must not gather"));
+            p.containerMenu.broadcastChanges();
+        });
+        delay(id + "-setup-sync", 25, () -> {});
+        verify(id + "-native-crafting-visible", () -> {
+            require(container().getMenu().getSlot(0).isActive() && !container().getMenu().getSlot(0).getItem().isEmpty(),
+                    "Actual populated crafting output was not visible");
+            require(owoFocused() == null && container().getMenu().getCarried().isEmpty(), "Native setup did not release focus/cursor");
+        });
+        restartMeasurement(id);
+        pointPlayer(id + "-source", 9);
+        delay(id + "-left-down", 18, () -> ParityX11.down(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+        pointPlayer(id + "-second", 10);
+        for (int menuIndex : new int[]{0, 1}) {
+            delay(id + "-cross-native-slot-" + menuIndex, 18, () -> point(container().getMenu().getSlot(menuIndex)));
+            verify(id + "-native-hover-" + menuIndex, ParityDriver::verifyHover);
+        }
+        pointPlayer(id + "-cross-equipped-helmet", 39);
+        pointPlayer(id + "-cross-hotbar", 0);
+        pointPlayer(id + "-different-components", 12);
+        pointPlayer(id + "-third", 11);
+        delay(id + "-left-up", 20, () -> ParityX11.up(GLFW.GLFW_MOUSE_BUTTON_LEFT));
+        end(() -> {
+            metrics.put("cursor_apples", after.cursor().getCount());
+            metrics.put("guard_observed", after.cursor().is(Items.APPLE) && after.cursor().getCount() == 20
+                    && ItemStack.matches(before.inventory().get(12), after.inventory().get(12))
+                    && protectedSame(before, after));
+            metrics.put("scope_note", "Physical crossing of visible populated crafting output/input, helmet and hotbar; custom component identity preserved");
+        });
+    }
+
+    private static void storageDrawerGuard() {
+        String id = "storage-settings-drawer-movement-guard";
+        begin(new Scene(id, STORAGE, "storage", "Open the actual native settings drawer while W is held; movement must stop within the same screen/menu"));
+        delay(id + "-hold-before-drawer", 6, () -> ParityX11.press(GLFW.GLFW_KEY_W));
+        verify(id + "-movement-precondition", () -> require(physicalW() && Minecraft.getInstance().player.input.up,
+                "Storage drawer guard requires active physical movement"));
+        delay(id + "-actual-drawer-click", 10, () -> {
+            double[] at = boxCenter(container(), "chestDrawerBounds");
+            ParityX11.move(at[0], at[1]); ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        });
+        verify(id + "-drawer-stopped-held-key", () -> {
+            require((Boolean) container().getClass().getMethod("chestDrawerOpen").invoke(container()), "Native drawer did not open");
+            require(physicalW() && keysReleased(), "Drawer did not stop the still-held movement key");
+            metrics.put("same_menu_drawer_transition_stopped_held_W", true);
+        });
+        delay(id + "-release-before-measurement", 10, () -> ParityX11.release(GLFW.GLFW_KEY_W));
+        restartMeasurement(id);
+        movementHold(id, false);
+        end(() -> {
+            double distance = serverDistance();
+            metrics.put("server_horizontal_distance", distance);
+            metrics.put("guard_observed", !movementInputSeen && maxMovement < 0.08 && distance < 0.08 && keysReleased());
+        });
     }
     private static Button findButton(String label) {
         Screen screen = Minecraft.getInstance().screen;
@@ -899,7 +1101,7 @@ public final class ParityDriver {
         result.put("limitations", List.of(
                 "Focused fixture only; no claim of complete Unyielding pack parity or removal readiness",
                 "Original Accessories variant uses its real server opening API; interactions inside are physical XTEST",
-                "Custom Accessories and Storage screens remain under native controls; record lost legacy functions explicitly",
+                "Accessories main-player drag and physical-cube movement are narrowly supported; all native custom item slots remain ceded",
                 "Four legacy input mods do not provide generic middle-click sorting; SophisticatedCore is outside this fixture",
                 "Storage favorite, grid wheel, search and movement are observed; Storage native withdrawal drag and tablet views are untested",
                 "No new simulated latency or dedicated server test here; previously completed separate evidence must retain its own run and scope",

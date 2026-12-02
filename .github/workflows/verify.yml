@@ -1,9 +1,10 @@
 name: Inventory Flow hosted verification
 on:
   push:
-    branches: ['inventory-flow/**']
-    # The separate packaged-parity workflow retains this completed implementation evidence.
-    # Changes to production sources/build inputs still trigger this workflow.
+    branches: ['inventory-flow/**', '!inventory-flow/client-prototype-20261130']
+    # This branch now builds/tests once in parity.yml, including changed-product
+    # headless and dedicated regressions. Keep the historical workflow without
+    # duplicate jobs or obsolete blanket native-denial assertions.
     paths-ignore: ['**/*.md', 'LICENSE', '.gitignore', 'parity-harness/**', 'scripts/*parity*', '.github/workflows/parity.yml', '.github/workflows/verify.yml']
 permissions:
   contents: read

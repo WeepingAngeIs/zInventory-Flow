@@ -22,6 +22,9 @@ import java.util.Set;
 public final class FlowConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("Inventory Flow");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    public static final String ACCESSORIES_EXPERIMENTAL = "io.wispforest.accessories.client.gui.AccessoriesExperimentalScreen";
+    public static final String ACCESSORIES_ORIGINAL = "io.wispforest.accessories.client.gui.AccessoriesScreen";
+    public static final String STORAGE = "dev.anya.storage.Client$Screen";
     public static final Map<String, String> SUPPORTED_SCREENS = supportedScreens();
     private static FlowConfig instance = new FlowConfig();
 
@@ -31,6 +34,9 @@ public final class FlowConfig {
         screens.put("net.minecraft.client.gui.screens.inventory.ContainerScreen", "Chests / barrels");
         screens.put("net.minecraft.client.gui.screens.inventory.HopperScreen", "Hoppers");
         screens.put("net.minecraft.client.gui.screens.inventory.DispenserScreen", "Dispensers / droppers");
+        screens.put(ACCESSORIES_EXPERIMENTAL, "Accessories: experimental");
+        screens.put(ACCESSORIES_ORIGINAL, "Accessories: original");
+        screens.put(STORAGE, "Anya Storage: physical cube");
         return java.util.Collections.unmodifiableMap(screens);
     }
 
@@ -105,7 +111,12 @@ public final class FlowConfig {
     }
 
     public boolean itemsEnabledFor(String exactScreenClass) {
-        return SUPPORTED_SCREENS.containsKey(exactScreenClass) && !disabledScreens.contains(exactScreenClass);
+        return SUPPORTED_SCREENS.containsKey(exactScreenClass) && !STORAGE.equals(exactScreenClass)
+                && !disabledScreens.contains(exactScreenClass);
+    }
+
+    public static boolean accessoriesScreen(String exactScreenClass) {
+        return ACCESSORIES_EXPERIMENTAL.equals(exactScreenClass) || ACCESSORIES_ORIGINAL.equals(exactScreenClass);
     }
 
     public boolean movementEnabledFor(Screen screen) {

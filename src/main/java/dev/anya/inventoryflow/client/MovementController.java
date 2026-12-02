@@ -99,7 +99,9 @@ public final class MovementController {
     private static boolean allows(Minecraft mc) {
         return mc.screen != null && mc.player != null && mc.level != null && mc.player.isAlive()
                 && !mc.player.isPassenger() && mc.isWindowActive() && !mc.isPaused()
-                && mc.screen instanceof AbstractContainerScreen<?> container && ContainerOriginGuard.accepts(container)
+                && mc.screen instanceof AbstractContainerScreen<?> container
+                && (NativeScreenPolicy.accessories(container) || ContainerOriginGuard.accepts(container)
+                    && (!NativeScreenPolicy.isStorage(container) || NativeScreenPolicy.storageMovement(container)))
                 && FlowConfig.get().movementEnabledFor(mc.screen) && !TextFocusGuard.blocks(mc.screen);
     }
 
@@ -107,6 +109,7 @@ public final class MovementController {
     private static boolean physicallyDown(Minecraft mc, KeyMapping binding) {
         InputConstants.Key key = binding.getKey();
         if (key.getType() != InputConstants.Type.KEYSYM || key.getValue() == GLFW.GLFW_KEY_UNKNOWN) return false;
+        if (NativeScreenPolicy.reservedMovementKey(mc.screen, key.getValue())) return false;
         if (key.equals(mc.options.keyAttack.getKey()) || key.equals(mc.options.keyUse.getKey())
                 || key.equals(mc.options.keyDrop.getKey())) return false;
         if (!binding.getKeyModifier().isActive(binding.getKeyConflictContext())) return false;

@@ -21,6 +21,7 @@ public final class FlowSettingsScreen extends Screen {
     private int left;
     private int panelWidth;
     private int examplesScroll;
+    private int screensScroll;
     private String status = "Saved automatically";
 
     public FlowSettingsScreen(Screen parent) {
@@ -72,7 +73,7 @@ public final class FlowSettingsScreen extends Screen {
         button(toggle("Sort", c.sortEnabled), left, 82, half, () -> { c.sortEnabled = !c.sortEnabled; changed(); },
                 "Sort only the supported region under the pointer; armor, outputs and custom slots are excluded");
         button(toggle("Movement", c.movementEnabled), right, 82, half, () -> { c.movementEnabled = !c.movementEnabled; changed(); },
-                "Optional movement in audited vanilla screens; stops for typing, focus loss and screen changes");
+                "Optional movement in audited screens and native versions; stops for typing, focus loss and screen changes");
         button(c.reverseScroll ? "Wheel: reversed" : "Wheel: pack direction", left, 105, half, () -> {
             c.reverseScroll = !c.reverseScroll; changed();
         }, "Pack direction: down sends away from the hovered slot; up retrieves into it");
@@ -91,21 +92,38 @@ public final class FlowSettingsScreen extends Screen {
         int controlWidth = 65;
         int labelWidth = panelWidth - controlWidth * 2 - 8;
         int y = 60;
-        for (Map.Entry<String, String> entry : FlowConfig.SUPPORTED_SCREENS.entrySet()) {
+        List<Map.Entry<String, String>> entries = new ArrayList<>(FlowConfig.SUPPORTED_SCREENS.entrySet());
+        int visible = visibleScreens();
+        screensScroll = Math.min(screensScroll, Math.max(0, entries.size() - visible));
+        for (Map.Entry<String, String> entry : entries.subList(screensScroll, Math.min(entries.size(), screensScroll + visible))) {
             String key = entry.getKey();
-            button(c.disabledScreens.contains(key) ? "Items: off" : "Items: on", left + labelWidth + 4, y,
+            boolean nativeItems = key.equals(FlowConfig.STORAGE);
+            String kind = FlowConfig.accessoriesScreen(key) ? "Drag" : "Items";
+            Button items = button(nativeItems ? "Native" : toggle(kind, !c.disabledScreens.contains(key)), left + labelWidth + 4, y,
                     controlWidth, () -> {
                         if (!c.disabledScreens.remove(key)) c.disabledScreens.add(key);
                         changed();
-                    }, "Disable item controls for " + entry.getValue().toLowerCase());
+                    }, nativeItems ? "Storage owns all item controls; Flow never automates its proxy slots"
+                            : FlowConfig.accessoriesScreen(key) ? "Drag in the 27 main player slots only; wheel, sort, hotbar and equipment remain native"
+                            : "Disable item controls for " + entry.getValue().toLowerCase());
+            items.active = !nativeItems;
             button(c.movementScreens.contains(key) ? "Move: allow" : "Move: off", left + labelWidth + 8 + controlWidth, y,
                     controlWidth, () -> {
                         if (!c.movementScreens.remove(key)) c.movementScreens.add(key);
                         changed();
-                    }, "Allow movement here when the global Movement switch is on; typing still blocks it");
+                    }, "Needs global Movement on and the audited version/view; focused native controls still block it");
             y += 25;
         }
+        if (entries.size() > visible) {
+            button("Previous", left, height - 79, 74, () -> { screensScroll = Math.max(0, screensScroll - visible); rebuildWidgets(); },
+                    "Previous supported screens").active = screensScroll > 0;
+            button("Next", left + panelWidth - 74, height - 79, 74,
+                    () -> { screensScroll = Math.min(entries.size() - visible, screensScroll + visible); rebuildWidgets(); },
+                    "More supported screens").active = screensScroll + visible < entries.size();
+        }
     }
+
+    private int visibleScreens() { return Math.max(1, (height - 147) / 25); }
 
     private Button button(String label, int x, int y, int w, Runnable action, String tooltip) {
         Button button = Button.builder(Component.literal(label), ignored -> action.run()).bounds(x, y, w, 20).build();
@@ -137,12 +155,12 @@ public final class FlowSettingsScreen extends Screen {
         } else if (page == Page.SCREENS) {
             int y = 66;
             int labelWidth = panelWidth - 138;
-            for (String label : FlowConfig.SUPPORTED_SCREENS.values()) {
+            List<String> labels = new ArrayList<>(FlowConfig.SUPPORTED_SCREENS.values());
+            for (String label : labels.subList(screensScroll, Math.min(labels.size(), screensScroll + visibleScreens()))) {
                 g.drawString(font, font.plainSubstrByWidth(label, labelWidth), left, y, 0xFFE8E8F3, false);
                 y += 25;
             }
-            drawLine(g, "Unknown / custom screens: disabled", 166, 0xFFE6CA9F);
-            drawLine(g, "Move: allow still needs global Movement on.", 179, 0xFFB7C2DE);
+            drawLine(g, "Unknown screens / native versions: disabled", height - 53, 0xFFE6CA9F);
         } else {
             renderExamples(g);
         }
@@ -158,7 +176,10 @@ public final class FlowSettingsScreen extends Screen {
                 "Close the vanilla recipe book for Flow controls. Its separate search field suspends item actions and movement while the book is open.",
                 "Movement starts off. It uses Minecraft's keyboard bindings. Sneak held before opening stays held; flying uses the current sneak key.",
                 "Typing, unknown screens, riding, screen changes and focus loss suppress movement. Mouse/scancode movement binds are ignored.",
-                "If an overlay's search focus cannot be checked, movement stays suspended. Anya Storage and Accessories keep their own controls.",
+                "Accessories: drag only in the 27 main player slots, in the audited experimental or original screen. Hotbar, crafting, equipment, shift-transfer, wheel and sort stay native.",
+                "Anya Storage: all item controls stay native. Optional movement is limited to a physically opened cube; search, settings drawers, remote and tablet views block it.",
+                "Native screens require the audited mod versions. Arrow, Tab and Enter movement remaps stay reserved for their navigation.",
+                "If an overlay's search focus cannot be checked, movement stays suspended. No native text field or popup is clicked through.",
                 "Only ordinary inventory clicks are sent. A changed menu, unexpected server state or timeout stops the action."
         )) {
             lines.addAll(font.split(Component.literal(paragraph), panelWidth - 12));
@@ -184,6 +205,12 @@ public final class FlowSettingsScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (page == Page.EXAMPLES && vertical != 0) {
             examplesScroll = Math.max(0, examplesScroll + (vertical > 0 ? -3 : 3));
+            return true;
+        }
+        if (page == Page.SCREENS && vertical != 0) {
+            screensScroll = Math.max(0, Math.min(FlowConfig.SUPPORTED_SCREENS.size() - visibleScreens(),
+                    screensScroll + (vertical > 0 ? -1 : 1)));
+            rebuildWidgets();
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontal, vertical);

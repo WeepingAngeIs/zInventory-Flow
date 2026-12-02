@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Native parity follow-up — beta.2
+
+The current branch adds a bounded response to the six documented beta.1 gaps. **Hosted verification is pending; authored checks are not passed evidence.** Accessories 1.1.0-beta.53+1.21.1 with owo 0.12.15.5-beta.1+1.21 receives dragging in its 27 ordinary main-player slots and optional movement in the audited original/experimental screens. Anya Storage 0.3.0-beta.9-camera receives optional movement only in a physically opened cube view. Custom item slots and all Storage item actions remain native.
+
+The [existing hosted workflow](.github/workflows/parity.yml) builds beta.2 once, tests that exact external JAR with physical input, reuses the completed legacy observations with their original run/commit, and collects one **inventory-flow-native-parity-&lt;commit&gt;** artifact. It also checks the changed production bytes against a separate mod-free dedicated server and runs headless planner/policy checks. The historical workflow is excluded from this exact branch to avoid duplicate jobs and obsolete blanket native-denial checks. See [the scoped implementation and verification plan](docs/NATIVE_PARITY_FOLLOWUP.md).
+
 ## Controls
 
 | Control | Supported behavior |
@@ -21,17 +27,19 @@ Open **Esc → Inventory Flow**, or use **Mods → Inventory Flow → Config**. 
 
 The initial explicit vanilla screen/menu pairs are player inventory, ordinary chest/barrel/ender chest, hopper and dispenser/dropper. Container automation additionally requires an observed opening of a nearby matching vanilla storage block. Minecarts, commands that open virtual menus, unknown screens, crafting workstations, creative inventory and custom/equipment slots are outside this implementation. Unknown screens cannot be enabled by adding a class name to the JSON.
 
-Anya Storage has its own server-checked storage protocol and display-only slots. Inventory Flow leaves its scrolling, favorites, organizing and item actions to Anya Storage. Accessories' own screen is also disabled until its player-region adapter has passed complete interaction tests. Both are retained as independent installed mods.
+Anya Storage has its own server-checked storage protocol and display-only slots. Inventory Flow leaves its scrolling, favorites, organizing and item actions to Anya Storage. The exact-version Accessories adapter limits Flow dragging to the 27 ordinary main-player slots. Hotbar, equipment, crafting, accessory slots, shift-transfer, wheel and sort remain native. Both mods remain independent installed mods; Inventory Flow does not require either one.
 
 Every automated click is an ordinary vanilla `PICKUP` request. Inventory Flow never assigns game inventory stacks, invents components, sends creative item packets, or uses a custom server channel. It waits for actual server slot/cursor updates between clicks, verifies exact item/component counts, and stops on changed menus, layouts, focus, permissions, unexpected state or timeout. A stopped operation can leave a real server-owned stack on the cursor: inspect it and place it normally. Closing the menu lets Minecraft perform its normal cursor return.
 
 The rate floor is three client ticks between clicks; network acknowledgement adds latency. Bundles and other items with custom inventory-click callbacks are conservatively left to vanilla handling. Sorting refuses an initially held cursor.
 
-Movement is limited to the same exact vanilla screens, blocks text entry and unverified overlays, and releases owned inputs on boundaries/focus loss. Close the vanilla recipe book before using Flow controls. Mouse/scancode movement bindings, arbitrary custom text controls, and background-opacity parity with InvMove are not implemented. EMI/JEI inspection is optional and read-only; unknown overlay layouts fail closed.
+Movement is limited to the exact vanilla pairs and audited native versions/views above. It blocks text entry and unverified overlays, and releases owned inputs on boundaries/focus loss. A focused owo component owns its keys; Storage search/settings/remote views suppress Flow movement. Native arrow/Tab/Enter keys remain reserved after a movement remap. Close the vanilla recipe book before using Flow controls. Mouse/scancode movement bindings and background-opacity parity with InvMove are not implemented. EMI/JEI inspection is optional and read-only; unknown overlay layouts fail closed.
 
 Server plugins can disguise shops/currency actions as ordinary vanilla chests. Such substitutions are unsupported even if attached to a real chest block; disable container actions on those servers. A client-only utility cannot certify hidden server-side menu semantics.
 
-## Verification and build policy
+## Historical beta.1 verification and build policy
+
+The following completed evidence belongs to beta.1 and its historical workflows. It is retained with its original identity; the beta.2 follow-up above uses fresh candidate checks and the saved legacy control.
 
 Builds and tests run **only on standard free GitHub-hosted Ubuntu runners for this public repository**. No local Gradle/Javac/test/game execution is part of this work. The workflow builds the JAR, runs planner/conservation tests, and launches a real NeoForge client against a separate unmodified vanilla 1.21.1 dedicated server through a delayed loopback connection. The server has no Inventory Flow installed.
 

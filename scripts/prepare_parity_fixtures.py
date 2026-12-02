@@ -307,6 +307,34 @@ def safe_directory(workspace: Path, relative: str) -> Path:
     return path
 
 
+def hosted_candidate(workspace: Path, relative: str) -> tuple[bytes, dict]:
+    """Read the newly built product once; every launch and deliverable uses these same bytes."""
+    filename = "inventory-flow-neoforge-1.21.1-0.1.0-beta.2.jar"
+    path = safe_directory(workspace, relative)
+    require(path == workspace / "build/libs" / filename and path.is_file(), "unexpected_hosted_candidate")
+    data = path.read_bytes()
+    pin = {
+        "mod_id": "inventoryflow", "version": "0.1.0-beta.2", "filename": filename,
+        "size": len(data), "sha256": sha256(data), "repository": REPOSITORY,
+        "commit": os.environ["GITHUB_SHA"], "run_id": int(os.environ["GITHUB_RUN_ID"]),
+        "run": f"https://github.com/{REPOSITORY}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
+        "source": "Built once on this standard GitHub-hosted runner; external packaged JAR in the candidate client",
+    }
+    metadata = inspect_jar(data, pin)
+    with zipfile.ZipFile(io.BytesIO(data)) as jar:
+        require(jar.testzip() is None, "candidate_zip_corrupt")
+        count = 0
+        for name in jar.namelist():
+            require(not any(marker in name for marker in ("CiHarness", "OverlayCiProbe", "CiX11Input", "ParityDriver")),
+                    "diagnostic_code_in_product")
+            if name.endswith(".class"):
+                compiled = workspace / "build/classes/java/main" / name
+                require(compiled.is_file() and compiled.read_bytes() == jar.read(name), "compiled_product_bytes_differ")
+                count += 1
+    metadata["compiled_production_classes_identical"] = count
+    return data, metadata
+
+
 def main() -> int:
     if (os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
@@ -316,6 +344,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default="parity-harness")
     parser.add_argument("--evidence", default="parity-evidence")
+    parser.add_argument("--built-candidate")
     args = parser.parse_args()
     workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
     root = safe_directory(workspace, args.root)
@@ -372,14 +401,25 @@ def main() -> int:
             provenance["fixtures"].append(metadata)
             if pin in NATIVE:
                 native_ids.append(pin["mod_id"])
-        for pin in (STORAGE, CANDIDATE):
+        candidate = CANDIDATE
+        for pin in (STORAGE,):
             data, metadata = artifact_jar(pin, token)
             prepared[pin["mod_id"]] = data
             provenance["fixtures"].append(metadata)
+        if args.built_candidate:
+            data, candidate = hosted_candidate(workspace, args.built_candidate)
+            metadata = candidate
+            provenance["candidate_commit"] = candidate["commit"]
+            provenance["candidate_rebuilt"] = True
+        else:
+            data, metadata = artifact_jar(candidate, token)
+        prepared["inventoryflow"] = data
+        provenance["fixtures"].append(metadata)
         native_ids.append("anyastorage")
-        pins = {pin["mod_id"]: pin for pin in (*NATIVE, *LEGACY, STORAGE, CANDIDATE)}
+        pins = {pin["mod_id"]: pin for pin in (*NATIVE, *LEGACY, STORAGE, candidate)}
         # All provenance and JAR hashes have been verified before either runtime
-        # is created. Candidate bytes are the existing artifact, never rebuilt.
+        # is created. The candidate's immutable packaged bytes are shared by the
+        # actual external-mod launch and the deliverable, without a second build.
         for variant, directory in variants.items():
             ids = native_ids + (["inventoryflow"] if variant == "candidate" else [pin["mod_id"] for pin in LEGACY])
             mods = directory / "mods"
@@ -403,13 +443,13 @@ def main() -> int:
         jar_directory = evidence / "jar"
         require(not jar_directory.is_symlink(), "evidence_jar_directory_symlink")
         jar_directory.mkdir(exist_ok=True)
-        candidate_path = jar_directory / CANDIDATE["filename"]
+        candidate_path = jar_directory / candidate["filename"]
         require(not candidate_path.exists(), "candidate_deliverable_already_exists")
         candidate_path.write_bytes(prepared["inventoryflow"])
         provenance["candidate_deliverable"] = {
-            "path": "jar/" + CANDIDATE["filename"], "sha256": CANDIDATE["sha256"],
-            "size": CANDIDATE["size"], "source_commit": CANDIDATE["commit"],
-            "source_run_id": CANDIDATE["run_id"], "source_artifact_id": CANDIDATE["artifact_id"],
+            "path": "jar/" + candidate["filename"], "sha256": candidate["sha256"],
+            "size": candidate["size"], "source_commit": candidate["commit"],
+            "source_run_id": candidate["run_id"], "source_artifact_id": candidate.get("artifact_id"),
         }
         provenance["status"] = "prepared"
         write_json(evidence / "fixture-provenance.json", provenance)

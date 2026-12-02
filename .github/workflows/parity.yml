@@ -1,8 +1,8 @@
-name: Inventory Flow packaged legacy parity
+name: Inventory Flow native parity follow-up
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
-    paths: ['parity-harness/**', 'scripts/*parity*', '.github/workflows/parity.yml']
+    paths-ignore: ['**/*.md', 'LICENSE', '.gitignore']
 permissions:
   contents: read
   actions: read
@@ -13,7 +13,7 @@ jobs:
   compare:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,41 +24,52 @@ jobs:
         with:
           gradle-version: '8.14.3'
           cache-read-only: false
-      - name: Prepare exact packaged candidate and separate legacy fixture
+      - name: Build the changed candidate once and run headless policy/conservation tests
+        id: build
+        run: |
+          set -o pipefail
+          mkdir -p parity-evidence
+          gradle --no-daemon build 2>&1 | tee parity-evidence/hosted-build.log
+      - name: Prepare exact native dependencies and the packaged candidate
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_parity_fixtures.py --root parity-harness --evidence parity-evidence
-      - name: Compile only the disposable diagnostic driver
+        run: python3 scripts/prepare_parity_fixtures.py --root parity-harness --evidence parity-evidence --built-candidate build/libs/inventory-flow-neoforge-1.21.1-0.1.0-beta.2.jar
+      - name: Compile only the separate disposable diagnostic driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
-      - name: Retain the completed packaged candidate observations unchanged
-        id: candidate_reuse
+      - name: Retain completed legacy observations and original captures unchanged
+        id: legacy_reuse
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/reuse_parity_candidate.py
+        run: python3 scripts/reuse_parity_legacy.py
       - name: Hosted display and physical input
         id: display
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Four legacy input mods in a separate client launch
-        id: legacy
-        if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.candidate_reuse.conclusion == 'success' && steps.display.conclusion == 'success'
+      - name: Exact new candidate through real native user entry points
+        id: candidate
+        if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.legacy_reuse.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
-        run: |
-          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' bash scripts/run_parity_client.sh legacy
-      - name: Compare observed behavior and index original screenshots
+        run: timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' bash scripts/run_parity_client.sh candidate
+      - name: Changed production bytes against a separate server without Inventory Flow
+        id: dedicated
+        if: always() && steps.build.conclusion == 'success' && steps.fixtures.conclusion == 'success' && steps.display.conclusion == 'success'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: bash scripts/run_parity_dedicated.sh
+      - name: Compare six gaps, preserve original identities and index screenshots
         if: always()
-        run: python3 scripts/summarize_parity.py --evidence parity-evidence
-      - name: Consolidated packaged-parity evidence
+        run: python3 scripts/summarize_native_parity.py
+      - name: One consolidated original-evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: inventory-flow-packaged-parity-${{ github.sha }}
-          path: |
-            parity-evidence/
+          name: inventory-flow-native-parity-${{ github.sha }}
+          path: parity-evidence/
           if-no-files-found: warn
           retention-days: 30

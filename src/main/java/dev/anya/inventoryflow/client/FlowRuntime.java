@@ -50,7 +50,7 @@ public final class FlowRuntime {
     }
 
     public boolean sortAt(AbstractContainerScreen<?> screen, Slot slot) {
-        if (!FlowConfig.get().sortEnabled || !eligible(screen, slot)) return false;
+        if (NativeScreenPolicy.isAccessories(screen) || !FlowConfig.get().sortEnabled || !eligible(screen, slot)) return false;
         if (executor.isBusy() || !intents.isEmpty()) { cancel("cancelled by sort key"); return true; }
         RegionPolicy.Regions regions = RegionPolicy.resolve(screen);
         List<Slot> target = regions.sortRegion(slot);
@@ -63,7 +63,7 @@ public final class FlowRuntime {
     }
 
     public boolean scrollAt(AbstractContainerScreen<?> screen, Slot slot, double delta) {
-        if (!FlowConfig.get().scrollEnabled || !eligible(screen, slot) || !Double.isFinite(delta)) return false;
+        if (NativeScreenPolicy.isAccessories(screen) || !FlowConfig.get().scrollEnabled || !eligible(screen, slot) || !Double.isFinite(delta)) return false;
         if (!executor.isBusy() && intents.isEmpty()) executor.note("Ready");
         if (!screen.getMenu().getCarried().isEmpty()) { executor.note("Place the held stack before wheel transfer"); return true; }
         if (executor.isBusy() && intents.isEmpty() && gestureScreen == null && !executor.lastStatus().startsWith("Wheel")) return true;
@@ -81,6 +81,7 @@ public final class FlowRuntime {
     }
 
     public boolean beginDrag(AbstractContainerScreen<?> screen, Slot slot, int button, boolean shift) {
+        if (shift && NativeScreenPolicy.isAccessories(screen)) return false; // native quick-move has equipment semantics
         if (!FlowConfig.get().dragEnabled || (button != 0 && button != 1) || !eligible(screen, slot)) return false;
         if (executor.isBusy() || !intents.isEmpty()) return true;
         if (!executor.canPlan(screen, RegionPolicy.resolve(screen).all())) return false;
@@ -201,8 +202,12 @@ public final class FlowRuntime {
 
     private Slot hovered(Screen screen, double x, double y) {
         if (!(screen instanceof AbstractContainerScreen<?> container) || OverlayGuard.blocksPointer(x, y)) return null;
+        Slot slot = ((ContainerScreenAccess) container).flow$findSlot(x, y);
+        if (NativeScreenPolicy.isExperimental(screen)) {
+            return NativeScreenPolicy.owoPointerIsSlot(screen, slot, x, y) ? slot : null;
+        }
         for (var child : screen.children()) if (child.isMouseOver(x, y)) return null;
-        return ((ContainerScreenAccess) container).flow$findSlot(x, y);
+        return slot;
     }
 
     public void mousePressed(ScreenEvent.MouseButtonPressed.Pre event) {

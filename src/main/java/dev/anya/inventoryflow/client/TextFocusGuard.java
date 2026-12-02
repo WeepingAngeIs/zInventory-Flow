@@ -24,8 +24,10 @@ public final class TextFocusGuard {
         // Its public visibility accessor gives a conservative guard without reflecting into it.
         if (recipeBookOpen(screen)) return true;
         if (OverlayGuard.blocksMovement()) return true;
+        GuiEventListener adapter = NativeScreenPolicy.owoAdapter(screen);
+        if (NativeScreenPolicy.isExperimental(screen) && adapter == null) return true;
         Set<GuiEventListener> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        return inspect(screen, visited, 0);
+        return inspect(screen, visited, 0, adapter);
     }
 
     public static boolean recipeBookOpen(Screen screen) {
@@ -33,18 +35,19 @@ public final class TextFocusGuard {
                 && ((InventoryScreen) screen).getRecipeBookComponent().isVisible();
     }
 
-    private static boolean inspect(GuiEventListener listener, Set<GuiEventListener> visited, int depth) {
+    private static boolean inspect(GuiEventListener listener, Set<GuiEventListener> visited, int depth, GuiEventListener adapter) {
         if (listener == null) return false;
+        if (listener == adapter) return NativeScreenPolicy.owoFocusBlocks(adapter);
         if (depth > 16 || visited.size() > 256) return true;
         if (!visited.add(listener)) return false;
         if (listener instanceof EditBox editBox && editBox.isFocused()) return true;
         if (listener instanceof ContainerEventHandler container) {
             GuiEventListener focused = container.getFocused();
-            if (focused != null && !(focused instanceof AbstractButton)
+            if (focused != null && focused != adapter && !(focused instanceof AbstractButton)
                     && !(focused instanceof ContainerEventHandler)) return true;
-            if (inspect(focused, visited, depth + 1)) return true;
+            if (inspect(focused, visited, depth + 1, adapter)) return true;
             for (GuiEventListener child : container.children()) {
-                if (inspect(child, visited, depth + 1)) return true;
+                if (inspect(child, visited, depth + 1, adapter)) return true;
             }
         }
         return false;
