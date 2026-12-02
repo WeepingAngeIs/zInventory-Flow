@@ -1,0 +1,18 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="inventoryflowparity"
+version="0.0.0-ci"
+displayName="Inventory Flow hosted parity driver"
+description='''Disposable GitHub-hosted test driver. Never install this diagnostic component in a player profile.'''
+[[dependencies.inventoryflowparity]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.249]"
+side="CLIENT"
+[[dependencies.inventoryflowparity]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+side="CLIENT"

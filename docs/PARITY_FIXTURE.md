@@ -1,0 +1,231 @@
+# Packaged candidate and legacy input parity fixture
+
+This fixture addresses the remaining direct comparison between the **existing
+packaged Inventory Flow candidate** and **four separately loaded legacy input
+mods**. It does not rebuild the candidate. It is a focused disposable test, not
+staging, a live installation, Windows TEST, or full-pack removal clearance.
+
+The only authorized repository is `WeepingAngeIs/zInventory-Flow`, on branch
+`inventory-flow/client-prototype-20261130`. Preparation is restricted to that
+branch on GitHub-hosted Actions; the workflow uses the standard free hosted
+runner. Minecraft is **1.21.1**, NeoForge is **21.1.249**, and Java is **21**.
+
+## Candidate identity
+
+| Property | Exact value |
+| --- | --- |
+| File | `inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar` |
+| Size | 79,242 bytes |
+| SHA-256 | `ba4f4457ffe9fac527bbb4af701278334546889b65bc737da31023025749dbd3` |
+| Candidate source commit | `85d3375bb2c185adb1232de58324a74dbf7ba066` |
+| Existing build run | [46526610693](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46526610693) |
+| Existing evidence artifact | `15430147188` |
+| Artifact ZIP SHA-256 | `ee32090324b8af40719ae2d98e744942d200f8371fd14a31a9870a9abdf94622` |
+| Exact ZIP member | `build/libs/inventory-flow-neoforge-1.21.1-0.1.0-beta.1.jar` |
+
+The new test harness has its own tested commit and Actions run. These identify
+the harness and captures; they must not replace the candidate's original source
+commit. `fixture-provenance.json` records both identities. The deliverable under
+`parity-evidence/jar/` is a byte-for-byte copy of that candidate, never a new
+build or a repackaged dependency bundle.
+
+## Two isolated launches
+
+Preparation creates fresh `parity-harness/run-candidate` and
+`parity-harness/run-legacy` directories. It refuses to reuse a nonempty runtime.
+Both use the synthetic fixture username `FlowParityCI`, fresh worlds, the same
+sanitized input defaults, and the same native-mod JAR hashes.
+
+| Fixture | Input controllers loaded | Input controllers excluded |
+| --- | --- | --- |
+| Candidate | Inventory Flow 0.1.0-beta.1, exact existing JAR above | All four legacy input mods |
+| Legacy | Mouse Tweaks 2.26.1; MouseTweaks x Accessories Fix 1.4.0; InvMove 0.9.3; InvMoveCompats 0.5.0 | Inventory Flow |
+
+The test-only harness must remain separate from the production candidate. Its
+observations and disposable-world setup do not add functionality to the
+candidate. An assertion that a mod is absent must inspect the launched runtime,
+not just assume absence from a download list.
+
+### Legacy artifacts
+
+All four versions and filenames match the supplied November 28 client log.
+Their CurseForge coordinates also match the supplied 1.0.15 pack manifest.
+For the three legacy JARs obtained from Modrinth, the corresponding exact
+CurseForge manifest downloads were independently downloaded and hashed during
+the read-only audit; their bytes match. No filename or metadata was altered.
+
+| Legacy mod / declared mod ID | Exact filename | Pack CurseForge project:file | SHA-256 |
+| --- | --- | --- | --- |
+| Mouse Tweaks / `mousetweaks` | `MouseTweaks-neoforge-mc1.21-2.26.1.jar` | `60089:5637846` | `68e6f4201c5de97b77929a7215c9552495696ca6a3bf3ae4eacc34e135f6cc8b` |
+| MouseTweaks x Accessories Fix / `mousetweaks_x_accessories_fix` | `mousetweaks-x-accessories-fix-1.4.0.jar` | `1462896:8291252` | `070f96386db7356dd202511fdbc94ab80771f8b7d221ea8a22fa2cd470314bcb` |
+| InvMove / `invmove` | `InvMove-0.9.3+1.21.1-NeoForge.jar` | `581854:7418949` | `e84329e06d40346a88b3eda5985500ded34efad2ad30c43f1dd3a486eff58d1b` |
+| InvMoveCompats / `invmove_compat` | `InvMoveCompats-0.5.0+1.21.8-NeoForge.jar` | `581875:7219799` | `4ceb5103eb9f266427d0b8f6dfc4f8454d04b540c5e9107c0bc7942f5cfbd2e0` |
+
+The `+1.21.8` suffix is intentional. The author's [exact InvMoveCompats
+version](https://modrinth.com/mod/invmovecompats/version/GjTuFGdp) explicitly
+lists Minecraft 1.21 through 1.21.8 and NeoForge. Its JAR declares Minecraft
+`[1.21,)`, NeoForge `[21.0.143,)`, Cloth Config `[15,)`, and InvMove `[0.9.1,)`.
+The exact InvMove 0.9.3 JAR declares the same Minecraft/NeoForge minimums and
+requires Cloth Config 15 or later. All four audited JARs contain Java class
+versions no higher than 65, compatible with Java 21. These are metadata and
+bytecode eligibility checks; successful runtime loading still needs the hosted
+launch results.
+
+Primary download records:
+
+- [Mouse Tweaks 2.26.1 NeoForge](https://modrinth.com/mod/mouse-tweaks/version/9I21YYxf).
+- [MouseTweaks x Accessories Fix 1.4.0](https://www.curseforge.com/minecraft/mc-mods/mousetweaks-x-accessories-fix/files/8291252).
+- [InvMove 0.9.3 for NeoForge 1.21.1](https://modrinth.com/mod/invmove/version/C7ePwvWW).
+- [InvMoveCompats 0.5.0 for NeoForge 1.21.0–8](https://modrinth.com/mod/invmovecompats/version/GjTuFGdp).
+
+### Identical native and supporting mods
+
+| Mod | Exact version | SHA-256 |
+| --- | --- | --- |
+| Accessories | `1.1.0-beta.53+1.21.1` | `10017a3da78ea63e9ece27a1ca32f8cf490362f348778cf8cb759e7282f3beb0` |
+| owo-lib | `0.12.15.5-beta.1+1.21` | `de6ed336bd80154b7241a7b3276694befc1c94550add8bcdfe7f82e5172fd13d` |
+| Accessories Compatibility Layer | `0.1.12` | `d9b673ebc4766a59663e4cc73d50e0ff3a371334e599c7890941e6e0bdd286ae` |
+| Cloth Config | `15.0.140` | `65e722e0d98431a07c45f8bdd8d529a217cc8c175fde1740248bd5c1b4f3c0d4` |
+| Anya Storage | `0.3.0-beta.9-camera` | `7c4efed5b7cc3f93db029ba235d153366848fb33a3cf6b018dd7343281562912` |
+
+Cloth Config is required by the two legacy movement mods. Keeping its exact
+bytes in both clients controls this dependency difference; Inventory Flow does
+not depend on it. The recovered source log confirms `15.0.140`; the source pack
+pins CurseForge `348521:5729127`, byte-identical to the [pinned Modrinth
+file](https://modrinth.com/mod/cloth-config/version/izKINKFg).
+
+Accessories Compatibility Layer is the actual pack version from [CurseForge
+1315611:7585673](https://www.curseforge.com/minecraft/mc-mods/accessories-compat-layer/files/7585673).
+Its metadata requires NeoForge 21.1.191 or later, Accessories beta.53 or later,
+and owo 0.12.15.1-beta.6+1.21 or later. This fixture uses the exact audited newer
+pins above. The layer also declares the mod IDs `tclayer` and `cclayer`, both
+0.1.12. Its inclusion means this A/B fixture's native-mod set is wider than the
+earlier three-native-mod safe-fallback fixture; earlier screenshots must retain
+their original scope and run labels.
+
+Anya Storage comes from its existing authorized [run
+46172436835](https://github.com/WeepingAngeIs/zSortange/actions/runs/46172436835),
+source commit `5a8c11702aacf920d67b5e5e0720e229b06c42a3`, artifact
+`15274681386`. Its artifact ZIP SHA-256 is
+`a1e33b6e23da6df9596c55e2e913882c05e6f79eb0ab80d879effdca8d4a3895`.
+Preparation checks the run, artifact identity, expiry, ZIP checksum, packaged
+source commit, packaged checksum, and exact JAR hash. It never substitutes a
+newer Storage build if the artifact is unavailable.
+
+The supplied log establishes versions and filenames, not byte identity with
+the current installed profile. The fixture verifies its downloaded bytes and
+pack manifest coordinates; it does not claim to have hashed Anya's live files.
+
+## Audited configuration, without private inputs
+
+The supplied **Cobblemon Unyielding 1.0.15 ZIP** was recovered for read-only
+inspection. Its SHA-256 was reverified as
+`a8675046c89baef05428269218160e121f1452e7bf6c7ce07f1cb1b171dcc27e`.
+Its manifest SHA-256 is
+`86df698dfa4367147b4149df00c97c3e892495209bee967023863b14a1341271`.
+The manifest confirms Minecraft 1.21.1 and NeoForge 21.1.249. The previously
+audited November 28 log was also recovered and its SHA-256 reverified as
+`c2dc32dcb549c868de5bab01eb3a93ad5ba535c5cce733964b3e9db1e68e3816`.
+Neither private input is uploaded, committed, included in an evidence artifact,
+or used as a hosted runtime profile.
+
+Only necessary nonpersonal setting values are transcribed into the fixture
+helper. `fixture-provenance.json` records source-member hashes and the hashes
+of the generated sanitized settings. Source facts and generated fixture files
+are identified separately.
+
+| Input or option | Verified pack value used by this fixture |
+| --- | --- |
+| Movement / jump | W, A, S, D / Space |
+| Sneak / sprint | Left Control / Left Shift |
+| Inventory / Accessories | E / F12 |
+| InvMove toggle | Unbound |
+| Mouse Tweaks drag | RMB, LMB with item and LMB without item enabled |
+| Mouse Tweaks wheel | Enabled; last-to-first pull search; down pushes and up pulls; proportional fractional scroll |
+| InvMove movement | Enabled; jump enabled; sneak `Maintain`; flight sneak `Pressed`; dismount disabled |
+| InvMove typing protection | `textFieldDisables=true` |
+| InvMove unknown screens | Default enabled; the actual Accessories experimental-screen entry is also enabled |
+| InvMove background hiding | Enabled under the shipped pause-screen policy |
+| Accessories screen | `EXPERIMENTAL_V1`; slot scrolling and sidebar crafting enabled |
+| Inventory Flow movement | Fresh packaged default **off**, then enabled through the actual in-game settings page for the movement scenario |
+
+The helper preserves the source pack's vanilla InvMove screen settings and the
+relevant Accessories entries. It omits unknown-screen entries for absent mods.
+The source map has no Anya Storage entry, so the legacy fixture follows its
+shipped enabled unknown-screen default there. Unrelated pack assets and the
+compatibility mapping for a spell-book mod absent from this fixture are omitted.
+
+This is evidence of **shipped defaults**, not the current personal `options.txt`.
+Low render distance, muted audio, fixed GUI scale and onboarding suppression
+are disclosed disposable-run presentation settings, not claimed pack defaults.
+
+## Interpret each comparison at its actual scope
+
+| Scenario | What direct comparison can establish | Deliberate boundary or potential legacy loss |
+| --- | --- | --- |
+| Ordinary player inventory and chest drag/wheel | Actual input behavior, resulting server-observed stacks, cursor state and totals with each controller set | Protection and cancellation still depend on the exact tested slot region and event sequence |
+| Middle click on an ordinary bounded region | Candidate sorting and legacy response to the same physical input | The four removed legacy mods do **not** supply the pack's generic middle-click sort; the pack maps it to SophisticatedCore, absent from this fixture |
+| Accessories experimental/original menus | Native menu behavior and each controller's interference or fallback on actual supported mod screens | Fix 1.4.0 already suppresses Mouse Tweaks wheel transfers in Accessories; Flow deliberately denies all its item automation there, which may also omit legacy drag on ordinary player rows |
+| Accessories or Storage movement | Whether the legacy controller moves and whether candidate safe fallback denies movement | The candidate's denial can be a deliberate loss of a legacy-enabled behavior; a safety pass is not parity for movement |
+| Anya Storage wheel and middle click | The native view's scrolling and favorite behavior with each controller set | These are Storage's own inputs and protocol; Flow does not add generic drag, transfers or sorting to its proxy slots |
+| Typing and focus changes | Only the actual chat/search/rename/focus controls exercised by the new driver | Unexercised proprietary fields and all absent pack integrations remain unverified |
+
+The [Fix author's
+description](https://www.curseforge.com/minecraft/mc-mods/mousetweaks-x-accessories-fix)
+states that it disables Wheel Tweak in the Accessories GUI. That is an intended
+legacy compatibility behavior, not missing candidate functionality. Conversely,
+the candidate denying a drag or movement that demonstrably works under the
+legacy stack must be reported as a difference, even when conservative denial
+is the safe choice.
+
+InvMove's background hiding is not reproduced by Inventory Flow. InvMoveCompats
+has integrations for recipe-overlay search and other mod screens; loading its
+JAR without the relevant overlays does not exercise those integrations. This
+focused A/B fixture omits EMI, JEI, Reliable EMI and SophisticatedCore. Existing
+overlay results retain their original candidate/classpath and run scope; they
+must not be relabeled as a new exact packaged A/B test.
+
+No general server support claim follows from the integrated native-screen
+fixtures. The separately recorded dedicated-server test must show its own mod
+set and Inventory Flow's absence from that server. Storage's native server mod
+and protocol remain necessary for its own functionality. Inventory Flow itself
+must not bypass those restrictions or manufacture item data.
+
+## Evidence and result rules
+
+`scripts/prepare_parity_fixtures.py --root parity-harness --evidence parity-evidence`
+is called only by the authorized hosted workflow. It first downloads all pins
+to bounded memory and verifies every hash and exact NeoForge mod version. It
+then writes both fresh runtimes and `fixture-provenance.json`. The JSON contains
+per-variant `expected_mods`, per-file hashes, source and test commits, exact
+source runs, sanitized settings hashes, and explicit limitations.
+
+The downloader authenticates only its fixed GitHub API request. It disables
+automatic redirects, strips credentials before following any redirect, accepts
+HTTPS only, bounds downloads and ZIP members, rejects unsafe ZIP paths and
+symlinks, and never logs signed URLs or network exception text. An expired,
+changed or unavailable artifact blocks the fixture rather than selecting an
+alternative build.
+
+Original in-game screenshots belong in the single named evidence artifact for
+the hosted batch. Each scenario should identify its variant, exact candidate
+JAR or legacy hashes, harness commit and Actions run. The result JSON and logs
+must distinguish actual physical entry points and input, direct harness calls,
+headless checks, skipped steps and failures. A screenshot records the displayed
+game state; server snapshots and assertions establish item totals or movement.
+A separate visual demonstration cannot substitute for evidence from a
+headless-only test, which must explicitly say it has no screenshot.
+
+Only the exact authorized Inventory Flow candidate JAR may be included as a
+binary deliverable. No legacy or native dependency JAR, source-pack ZIP, private
+log, recording, player data, saved world, credentials or unauthorized assets
+belong in the artifact. Original captures are not edited or fabricated.
+
+Preparation success means **the fixture is ready**, not that any parity test
+has passed. Hosted test results are authoritative for completed scenarios.
+Reuse existing passing runs for unchanged scope. Never clear removal of the
+four legacy JARs until direct comparisons cover the required behavior and all
+material differences are accepted. Full-pack parity and unknown proprietary
+screens remain incomplete until directly verified. Cutover and rollback are
+documentation only; this workflow makes no changes to a live or TEST pack,
+default branch, release, or installation.

@@ -1,0 +1,78 @@
+name: Inventory Flow packaged legacy parity
+on:
+  push:
+    branches: ['inventory-flow/client-prototype-20261130']
+    paths: ['parity-harness/**', 'scripts/*parity*', '.github/workflows/parity.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: inventory-flow-packaged-parity-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+          cache-read-only: false
+      - name: Prepare exact packaged candidate and separate legacy fixture
+        id: fixtures
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/prepare_parity_fixtures.py --root parity-harness --evidence parity-evidence
+      - name: Compile only the disposable diagnostic driver
+        id: driver
+        run: gradle --no-daemon -p parity-harness classes
+      - name: Hosted display and physical input
+        id: display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth xdotool libgl1-mesa-dri libglx-mesa0
+      - name: Actual packaged Inventory Flow client launch
+        id: candidate
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          mkdir -p parity-evidence/candidate
+          set +e
+          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon -p parity-harness runCandidateClient > parity-evidence/candidate/launch.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ]; then tail -80 parity-evidence/candidate/launch.log; exit "$result"; fi
+          test -f parity-evidence/candidate/result.json
+      - name: Four legacy input mods in a separate client launch
+        id: legacy
+        if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          mkdir -p parity-evidence/legacy
+          set +e
+          timeout 1000s xvfb-run -a -s '-screen 0 1920x1080x24' gradle --no-daemon -p parity-harness runLegacyClient > parity-evidence/legacy/launch.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ]; then tail -80 parity-evidence/legacy/launch.log; exit "$result"; fi
+          test -f parity-evidence/legacy/result.json
+      - name: Compare observed behavior and index original screenshots
+        if: always()
+        run: python3 scripts/summarize_parity.py --evidence parity-evidence
+      - name: Consolidated packaged-parity evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-flow-packaged-parity-${{ github.sha }}
+          path: |
+            parity-evidence/
+          if-no-files-found: warn
+          retention-days: 30

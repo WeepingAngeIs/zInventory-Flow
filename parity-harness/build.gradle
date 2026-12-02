@@ -1,0 +1,33 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+group = 'dev.anya.inventoryflow.parity'
+version = '0.0.0-ci'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+neoForge {
+    version = '21.1.249'
+    runs {
+        candidateClient {
+            client()
+            gameDirectory = project.file('run-candidate')
+            programArguments.addAll('--username', 'FlowParityCI', '--width', '1280', '--height', '720')
+            systemProperty 'flowparity.variant', 'candidate'
+            systemProperty 'flowparity.evidence', project.file('../parity-evidence').absolutePath
+            systemProperty 'flowparity.candidateSha256', 'ba4f4457ffe9fac527bbb4af701278334546889b65bc737da31023025749dbd3'
+        }
+        legacyClient {
+            client()
+            gameDirectory = project.file('run-legacy')
+            programArguments.addAll('--username', 'FlowParityCI', '--width', '1280', '--height', '720')
+            systemProperty 'flowparity.variant', 'legacy'
+            systemProperty 'flowparity.evidence', project.file('../parity-evidence').absolutePath
+            systemProperty 'flowparity.candidateSha256', 'ba4f4457ffe9fac527bbb4af701278334546889b65bc737da31023025749dbd3'
+        }
+    }
+    // Only the diagnostic driver is on the development source path. The product
+    // and all legacy/native controls are exact external JARs in each mods folder.
+    mods { inventoryflowparity { sourceSet sourceSets.main } }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

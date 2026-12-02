@@ -2,7 +2,9 @@ name: Inventory Flow hosted verification
 on:
   push:
     branches: ['inventory-flow/**']
-    paths-ignore: ['**/*.md', 'LICENSE']
+    # The separate packaged-parity workflow retains this completed implementation evidence.
+    # Changes to production sources/build inputs still trigger this workflow.
+    paths-ignore: ['**/*.md', 'LICENSE', '.gitignore', 'parity-harness/**', 'scripts/*parity*', '.github/workflows/parity.yml', '.github/workflows/verify.yml']
 permissions:
   contents: read
   actions: read
