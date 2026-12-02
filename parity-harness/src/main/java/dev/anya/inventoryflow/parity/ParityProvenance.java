@@ -149,8 +149,9 @@ final class ParityProvenance {
             boolean distribution = Boolean.getBoolean("flowparity.nativeDistribution");
             boolean normalSort = Boolean.getBoolean("flowparity.normalInventorySort");
             boolean chestSort = Boolean.getBoolean("flowparity.chestSort");
-            require((settingsUi ? 1 : 0) + (uiInventory ? 1 : 0) + (distribution ? 1 : 0) + (normalSort ? 1 : 0) + (chestSort ? 1 : 0) <= 1, "Conflicting diagnostic scopes");
-            boolean remaining = !settingsUi && !uiInventory && !distribution && !normalSort && !chestSort && (Boolean.getBoolean("flowparity.remainingGuards")
+            boolean storageMovement = Boolean.getBoolean("flowparity.storageMovement");
+            require((settingsUi ? 1 : 0) + (uiInventory ? 1 : 0) + (distribution ? 1 : 0) + (normalSort ? 1 : 0) + (chestSort ? 1 : 0) + (storageMovement ? 1 : 0) <= 1, "Conflicting diagnostic scopes");
+            boolean remaining = !settingsUi && !uiInventory && !distribution && !normalSort && !chestSort && !storageMovement && (Boolean.getBoolean("flowparity.remainingGuards")
                     || Boolean.getBoolean("flowparity.nativeDedicated"));
             if (settingsUi) {
                 require(fixture.get("settings_ui_only").getAsBoolean() && fixture.get("candidate_rebuilt").getAsBoolean()
@@ -165,17 +166,17 @@ final class ParityProvenance {
                         && sourceCommit.equals(reuse.get("assembly_commit").getAsString())
                         && sourceRun.equals(reuse.get("assembly_run").getAsString()), "Retained gameplay evidence identity differs");
             }
-            if (uiInventory || distribution || normalSort || chestSort) {
+            if (uiInventory || distribution || normalSort || chestSort || storageMovement) {
                 sourceCommit = "e94ac847dd42e1e2373abb2238509ad007e3007d";
                 sourceRun = "46940166133";
-                require(fixture.get(chestSort ? "chest_sort" : normalSort ? "normal_inventory_sort" : distribution ? "native_distribution" : "ui_inventory_regression").getAsBoolean()
+                require(fixture.get(storageMovement ? "storage_movement" : chestSort ? "chest_sort" : normalSort ? "normal_inventory_sort" : distribution ? "native_distribution" : "ui_inventory_regression").getAsBoolean()
                         && !fixture.get("settings_ui_only").getAsBoolean()
                         && fixture.get("candidate_reused").getAsBoolean() && !fixture.get("candidate_rebuilt").getAsBoolean()
                         && "eb600446b5c29c95ab22acc24646d002ef24a7899cf4ea7835a5712285b88956".equals(candidate.get("sha256"))
                         && "15637987463".equals(deliverable.get("source_artifact_id").getAsString()),
                         "Inventory regression must reuse the exact ui.1 package");
-                JsonObject reuse = JsonParser.parseString(Files.readString(evidence.resolve(chestSort ? "chest-sort-reuse.json" : normalSort ? "normal-sort-reuse.json" : distribution ? "native-distribution-reuse.json" : "ui-inventory-reuse.json"))).getAsJsonObject();
-                require((chestSort ? "verified_reused_ui1_chest_sort" : normalSort ? "verified_reused_ui1_normal_sort" : distribution ? "verified_reused_ui1_distribution" : "verified_reused_ui1").equals(reuse.get("status").getAsString())
+                JsonObject reuse = JsonParser.parseString(Files.readString(evidence.resolve(storageMovement ? "storage-movement-reuse.json" : chestSort ? "chest-sort-reuse.json" : normalSort ? "normal-sort-reuse.json" : distribution ? "native-distribution-reuse.json" : "ui-inventory-reuse.json"))).getAsJsonObject();
+                require((storageMovement ? "verified_reused_ui1_storage_movement" : chestSort ? "verified_reused_ui1_chest_sort" : normalSort ? "verified_reused_ui1_normal_sort" : distribution ? "verified_reused_ui1_distribution" : "verified_reused_ui1").equals(reuse.get("status").getAsString())
                         && sourceCommit.equals(reuse.get("source_commit").getAsString())
                         && System.getenv("GITHUB_SHA").equals(reuse.get("assembly_commit").getAsString())
                         && System.getenv("GITHUB_RUN_ID").equals(reuse.get("assembly_run").getAsString()),
@@ -200,8 +201,8 @@ final class ParityProvenance {
             require(sourceCommit.equals(fixture.get("candidate_commit").getAsString())
                             && sourceCommit.equals(deliverable.get("source_commit").getAsString())
                             && sourceRun.equals(deliverable.get("source_run_id").getAsString()), "Wrong hosted candidate provenance");
-            require((remaining || uiInventory || distribution || normalSort || chestSort || fixture.get("candidate_rebuilt").getAsBoolean())
-                    && (settingsUi || uiInventory || distribution || normalSort || chestSort ? "0.1.0-beta.2-ui.1" : "0.1.0-beta.2").equals(candidate.get("version")),
+            require((remaining || uiInventory || distribution || normalSort || chestSort || storageMovement || fixture.get("candidate_rebuilt").getAsBoolean())
+                    && (settingsUi || uiInventory || distribution || normalSort || chestSort || storageMovement ? "0.1.0-beta.2-ui.1" : "0.1.0-beta.2").equals(candidate.get("version")),
                     "Unexpected packaged candidate version for this diagnostic scope");
             Path delivered = evidence.resolve(deliverable.get("path").getAsString()).toRealPath();
             require(delivered.getParent().equals(evidence.resolve("jar"))
@@ -213,7 +214,7 @@ final class ParityProvenance {
             packaged.put("loaded_from_mods", true);
             packaged.put("candidate_commit", sourceCommit);
             packaged.put("candidate_build_run", sourceRun);
-            packaged.put("candidate_artifact_scope", uiInventory || distribution || normalSort || chestSort ? "Unchanged exact ui.1 from run 46940166133, artifact 15637987463"
+            packaged.put("candidate_artifact_scope", uiInventory || distribution || normalSort || chestSort || storageMovement ? "Unchanged exact ui.1 from run 46940166133, artifact 15637987463"
                     : remaining ? "Unchanged original JAR from run 46842852072, artifact 15585439866"
                     : settingsUi ? "This run's consolidated settings UI artifact; gameplay evidence retains original identities"
                     : "This run's consolidated native-parity evidence artifact");

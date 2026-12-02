@@ -31,6 +31,7 @@ INSTALLER = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{VERSI
 INSTALLER_SHA256 = "d88b448eab73cd65bdf1720844a4828262de30a15fc71bd04dd81acc61c5399a"
 STORAGE_CASE = os.environ.get("FLOWPARITY_NATIVE_STORAGE") == "true"
 SETTINGS_UI = os.environ.get("FLOWPARITY_SETTINGS_UI") == "true"
+STORAGE_MOVEMENT = os.environ.get("FLOWPARITY_STORAGE_MOVEMENT") == "true"
 REQUESTS = (("setup", "seed-storage", "before-open", "before-gesture", "after-gesture", "after-close", "after-resync")
             if STORAGE_CASE else ("setup", "before-open", "after-close") if SETTINGS_UI
             else ("setup", "before-open", "after-close", "after-resync"))
@@ -99,6 +100,7 @@ def main() -> int:
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.environ.get("GITHUB_REPOSITORY") == REPOSITORY and os.environ.get("GITHUB_REF_NAME") == BRANCH,
             "not_authorized_free_hosted_branch")
+    require(not STORAGE_MOVEMENT or STORAGE_CASE and not SETTINGS_UI, "invalid_storage_movement_observation_scope")
     workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
     directory = workspace / "native-dedicated-server"
     output = workspace / "parity-evidence/server"
@@ -278,6 +280,10 @@ def main() -> int:
                     "ground_item_query": ground, "ground_items_absent": ground.strip() == "No entity was found",
                     "read_only": True,
                 })
+            if STORAGE_MOVEMENT and response.get("read_only") is True:
+                position = command(f"data get entity {PLAYER} Pos", "read_only_" + tag)
+                require("entity data: [" in position, "authoritative_position_unavailable")
+                response["position_snbt"] = position[position.index("["):]
             atomic_json(output / "responses" / (name + ".json"), response)
             processed += 1
             print("Native server observation: " + tag, flush=True)
