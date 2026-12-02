@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reuse the exact beta.2 package and completed evidence; prepare only two unfinished guards."""
+"""Reuse all completed native guards; check only the native drawer/menu Escape boundary."""
 from __future__ import annotations
 
 import io
@@ -22,16 +22,24 @@ SOURCE_COMMIT = "8e12ffb370a04637dd7768b6cd64a794b5a1971f"
 SOURCE_ARTIFACT = 15585439866
 SOURCE_ARCHIVE_SHA256 = "20cba7078a0a6d9c6639da214ac2588bbde0fb713b58344af83aa3a795f0cde7"
 SOURCE_ARCHIVE_SIZE = 6249050
+PREVIOUS_RUN = 46846640100
+PREVIOUS_COMMIT = "e3c915fa208f6a5704c8cd566a77a7c5a0069135"
+PREVIOUS_ARTIFACT = 15586388091
+PREVIOUS_ARCHIVE_SHA256 = "0efa3d3d55cbed148a326f04a0effd78baf8c6ff3c50a8abe048a3c196442c2e"
+PREVIOUS_ARCHIVE_SIZE = 6702090
+PREVIOUS_FILE_COUNT = 228
+PREVIOUS_CAPTURE_COUNT = 77
 JAR = "inventory-flow-neoforge-1.21.1-0.1.0-beta.2.jar"
 JAR_SHA256 = "77fe81dcf00120fac11206b3ddfb309178993924738bb3e19e59c7508647c3c7"
 JAR_SIZE = 88610
-REMAINING = ("accessories-experimental-protected-slot-crossing", "storage-settings-drawer-movement-guard")
+COMPLETED_GUARDS = ("accessories-experimental-protected-slot-crossing", "storage-settings-drawer-movement-guard")
+REMAINING = ("storage-settings-drawer-escape-cleanup",)
 FAILED_STAGE = "accessories-experimental-protected-slot-crossing-cross-equipped-helmet"
 SOURCE_ISSUES = [
     "candidate: client observations incomplete: " + FAILED_STAGE,
     "candidate: required scenario set is incomplete or different",
-    "Candidate guard not proven: " + REMAINING[0],
-    "Candidate guard not proven: " + REMAINING[1],
+    "Candidate guard not proven: " + COMPLETED_GUARDS[0],
+    "Candidate guard not proven: " + COMPLETED_GUARDS[1],
 ]
 ALLOWED_CHANGES = {
     ".github/workflows/parity.yml", "parity-harness/build.gradle",
@@ -71,6 +79,8 @@ def main() -> int:
     manifest = {"status": "verifying", "source_run_id": SOURCE_RUN, "source_commit": SOURCE_COMMIT,
                 "source_artifact_id": SOURCE_ARTIFACT, "source_archive_sha256": SOURCE_ARCHIVE_SHA256,
                 "source_run": f"https://github.com/{REPOSITORY}/actions/runs/{SOURCE_RUN}",
+                "retained_assembly_run": PREVIOUS_RUN, "retained_assembly_commit": PREVIOUS_COMMIT,
+                "retained_artifact_id": PREVIOUS_ARTIFACT, "retained_archive_sha256": PREVIOUS_ARCHIVE_SHA256,
                 "assembly_commit": os.environ["GITHUB_SHA"], "assembly_run": os.environ["GITHUB_RUN_ID"],
                 "candidate_rebuilt": False, "headless_reexecuted": False, "dedicated_reexecuted": False,
                 "legacy_reexecuted": False, "only_new_scenarios": list(REMAINING),
@@ -79,21 +89,46 @@ def main() -> int:
         manifest["source_equivalence"] = source_equivalence(workspace)
         token = os.environ.get("GITHUB_TOKEN")
         require(bool(token), "github_token_missing")
-        run = api_json(REPOSITORY, f"actions/runs/{SOURCE_RUN}", token)
-        require(run.get("head_sha") == SOURCE_COMMIT and run.get("head_branch") == BRANCH
+        run = api_json(REPOSITORY, f"actions/runs/{PREVIOUS_RUN}", token)
+        require(run.get("head_sha") == PREVIOUS_COMMIT and run.get("head_branch") == BRANCH
                 and run.get("status") == "completed" and run.get("conclusion") == "failure", "source_run_changed")
-        artifact = api_json(REPOSITORY, f"actions/artifacts/{SOURCE_ARTIFACT}", token)
-        require(artifact.get("name") == "inventory-flow-native-parity-" + SOURCE_COMMIT
-                and artifact.get("expired") is False and artifact.get("size_in_bytes") == SOURCE_ARCHIVE_SIZE
-                and artifact.get("digest") == "sha256:" + SOURCE_ARCHIVE_SHA256
-                and artifact.get("workflow_run", {}).get("id") == SOURCE_RUN, "source_artifact_changed")
-        data = fetch(f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{SOURCE_ARTIFACT}/zip", token)
-        require(len(data) == SOURCE_ARCHIVE_SIZE and sha256(data) == SOURCE_ARCHIVE_SHA256, "source_archive_changed")
+        artifact = api_json(REPOSITORY, f"actions/artifacts/{PREVIOUS_ARTIFACT}", token)
+        require(artifact.get("name") == "inventory-flow-native-parity-" + PREVIOUS_COMMIT
+                and artifact.get("expired") is False and artifact.get("size_in_bytes") == PREVIOUS_ARCHIVE_SIZE
+                and artifact.get("digest") == "sha256:" + PREVIOUS_ARCHIVE_SHA256
+                and artifact.get("workflow_run", {}).get("id") == PREVIOUS_RUN, "source_artifact_changed")
+        data = fetch(f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{PREVIOUS_ARTIFACT}/zip", token)
+        require(len(data) == PREVIOUS_ARCHIVE_SIZE and sha256(data) == PREVIOUS_ARCHIVE_SHA256, "source_archive_changed")
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = checked_members(archive)
-            prior = json.loads(archive.read("fixture-provenance.json"))
-            summary = json.loads(archive.read("native-parity-summary.json"))
-            report = json.loads(archive.read("candidate/result.json"))
+            prior = json.loads(archive.read("prior/fixture-provenance.json"))
+            summary = json.loads(archive.read("prior/native-parity-summary.json"))
+            report = json.loads(archive.read("prior/candidate/result.json"))
+            guard_summary = json.loads(archive.read("native-guard-summary.json"))
+            guard_report = json.loads(archive.read("candidate/result.json"))
+            chain = json.loads(archive.read("native-resume.json"))
+            require(chain.get("status") == "verified_reused" and chain.get("source_commit") == SOURCE_COMMIT
+                    and chain.get("source_archive_sha256") == SOURCE_ARCHIVE_SHA256
+                    and len(chain.get("original_files", [])) == 209, "original_build_evidence_chain_changed")
+            for record in chain["original_files"]:
+                require(sha256(archive.read(record["file"])) == record["sha256"], "original_build_evidence_changed")
+            require(guard_summary.get("integrity_issues") == ["Remaining-guard client incomplete: final-close", "Final physical cleanup is missing"]
+                    and guard_report.get("status") == "infrastructure_failed" and guard_report.get("failed_stage") == "final-close"
+                    and guard_report.get("commit") == PREVIOUS_COMMIT and str(guard_report.get("actual_run")) == str(PREVIOUS_RUN),
+                    "unexpected_prior_guard_failure")
+            guard_rows = guard_report["scenario_results"]
+            require(tuple(row["id"] for row in guard_rows) == COMPLETED_GUARDS, "prior_guard_set_changed")
+            for row in guard_rows:
+                require(row.get("input_method") == "physical_x11" and row.get("conservation_passed") is True
+                        and row.get("protected_unchanged") is True and row.get("outcome", {}).get("guard_observed") is True,
+                        "completed_native_guard_not_passed")
+                before, after = (json.loads(archive.read(row[phase])) for phase in ("before", "after"))
+                require(before.get("synthetic_data_only") is True and after.get("synthetic_data_only") is True
+                        and before.get("component_identity_totals") == after.get("component_identity_totals"),
+                        "completed_native_guard_totals_changed")
+            require(len(guard_summary.get("original_captures", [])) == PREVIOUS_CAPTURE_COUNT, "prior_guard_capture_set_changed")
+            for shot in guard_summary["original_captures"]:
+                require(sha256(archive.read(shot["file"])) == shot["sha256"], "prior_guard_capture_changed")
             require(summary["integrity_issues"] == SOURCE_ISSUES and summary["commit"] == SOURCE_COMMIT
                     and set(summary["closed_six_gap_targets"]) == set(SIX_GAPS), "source_has_unqualified_results")
             require(report.get("status") == "infrastructure_failed" and report.get("failed_stage") == FAILED_STAGE
@@ -106,14 +141,14 @@ def main() -> int:
                 require(row.get("conservation_passed") is True and row.get("protected_unchanged") is True
                         and str(row.get("actual_run")) == str(SOURCE_RUN) and row.get("commit") == SOURCE_COMMIT,
                         "completed_source_safety_or_identity_failed")
-                before, after = (json.loads(archive.read(row[phase])) for phase in ("before", "after"))
+                before, after = (json.loads(archive.read("prior/" + row[phase])) for phase in ("before", "after"))
                 require(before["synthetic_data_only"] is True and after["synthetic_data_only"] is True
                         and before["component_identity_totals"] == after["component_identity_totals"], "source_totals_changed")
                 if row["id"] in SIX_GAPS:
                     require(row["outcome"].get("function_observed") is True, "source_six_gap_not_passing")
             require(rows[-1]["outcome"].get("guard_observed") is True, "completed_native_focus_guard_failed")
-            dedicated = json.loads(archive.read("dedicated/client-results.json"))
-            gate = json.loads(archive.read("dedicated/evidence-gate.json"))
+            dedicated = json.loads(archive.read("prior/dedicated/client-results.json"))
+            gate = json.loads(archive.read("prior/dedicated/evidence-gate.json"))
             require(dedicated.get("passed") is True and dedicated.get("commit") == SOURCE_COMMIT
                     and len(dedicated.get("checks", [])) == 47 and all(row["passed"] for row in dedicated["checks"])
                     and gate.get("passed") is True and gate.get("jar_sha256") == JAR_SHA256
@@ -128,9 +163,9 @@ def main() -> int:
                     and report["packaged_candidate"]["loaded_from_mods"] is True, "source_exact_jar_changed")
             require(len(summary["original_captures"]) == 74, "source_capture_set_changed")
             for shot in summary["original_captures"]:
-                require(sha256(archive.read(shot["file"])) == shot["sha256"], "source_original_capture_changed")
+                require(sha256(archive.read("prior/" + shot["file"])) == shot["sha256"], "source_original_capture_changed")
             files = [name for name, info in members.items() if not info.is_dir()]
-            require(len(files) == 209, "source_file_set_changed")
+            require(len(files) == PREVIOUS_FILE_COUNT, "source_file_set_changed")
             for name in files:
                 value = archive.read(members[name])
                 target = safe_directory(workspace, str(evidence / "prior" / name))
@@ -171,7 +206,7 @@ def main() -> int:
         require(profile["settings_files"] == prior["variants"]["candidate"]["settings_files"], "sanitized_settings_changed")
         (evidence / "jar").mkdir()
         (evidence / "jar" / JAR).write_bytes(product)
-        fixture = {**prior, "status": "prepared", "scope": "Two unfinished physical native guards only; original product/evidence reused",
+        fixture = {**prior, "status": "prepared", "scope": "Native drawer/menu Escape cleanup only; original product and all passed guards reused",
                    "commit": os.environ["GITHUB_SHA"], "actions_run": os.environ["GITHUB_RUN_ID"],
                    "run": f"https://github.com/{REPOSITORY}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
                    "candidate_commit": SOURCE_COMMIT, "candidate_rebuilt": False, "candidate_reused": True,
@@ -180,11 +215,11 @@ def main() -> int:
                                              "source_commit": SOURCE_COMMIT, "source_run_id": SOURCE_RUN,
                                              "source_artifact_id": SOURCE_ARTIFACT}}
         write_json(evidence / "fixture-provenance.json", fixture)
-        manifest.update({"status": "verified_reused", "reused_completed_candidate_scenarios": 24,
-                         "reused_original_captures": 74, "source_workflow_conclusion": "failure",
-                         "source_failure_preserved": FAILED_STAGE, "candidate_sha256": JAR_SHA256})
+        manifest.update({"status": "verified_reused", "reused_completed_candidate_scenarios": 26,
+                         "reused_original_captures": PREVIOUS_CAPTURE_COUNT, "source_workflow_conclusion": "failure",
+                         "source_failures_preserved": [FAILED_STAGE, "final-close"], "candidate_sha256": JAR_SHA256})
         write_json(evidence / "native-resume.json", manifest)
-        print("Retained exact beta.2 JAR, 24 completed candidate observations, 23 legacy observations, 47 dedicated stages, 24 headless tests and 74 originals. Only two unfinished guards will run.")
+        print("Retained exact beta.2 JAR, 26 completed candidate observations, 23 legacy observations, 47 dedicated stages, 24 headless tests and 77 originals. Only the native Escape cleanup will run.")
         return 0
     except Exception as error:
         reason = str(error) if isinstance(error, FixtureBlocked) else type(error).__name__

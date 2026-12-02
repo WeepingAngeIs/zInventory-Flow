@@ -215,8 +215,7 @@ public final class ParityDriver {
         if (Boolean.getBoolean("flowparity.remainingGuards")) {
             require(variant.equals("candidate"), "Remaining guards require the exact reused candidate");
             enableMovementForRemainingGuards();
-            nativeProtectedCrossing();
-            storageDrawerGuard();
+            storageDrawerEscapeCleanup();
             closeScreen("final-close");
             delay("final-input-release", 12, ParityX11::releaseAll);
             verify("final-cleanup-state", () -> CLEANUP.add(Map.of("check", "after_final_close",
@@ -798,6 +797,73 @@ public final class ParityDriver {
         delay("remaining-settings-close-pause", 15, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
         verify("remaining-settings-returned-game", () -> require(Minecraft.getInstance().screen == null,
                 "Guard setup did not return to gameplay"));
+    }
+
+    private static void storageDrawerEscapeCleanup() {
+        String id = "storage-settings-drawer-escape-cleanup";
+        Screen[] opened = new Screen[1];
+        int[] menuId = new int[1];
+        begin(new Scene(id, STORAGE, "storage", "Physical Escape dismisses the native drawer, then closes its menu while W remains held"));
+        delay(id + "-open-native-drawer", 12, () -> {
+            double[] at = boxCenter(container(), "chestDrawerBounds");
+            ParityX11.move(at[0], at[1]); ParityX11.click(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        });
+        verify(id + "-drawer-ready", () -> {
+            require((Boolean) container().getClass().getMethod("chestDrawerOpen").invoke(container()), "Native drawer did not open");
+            opened[0] = Minecraft.getInstance().screen;
+            menuId[0] = container().getMenu().containerId;
+        });
+        restartMeasurement(id);
+        delay(id + "-hold-W", 6, () -> ParityX11.press(GLFW.GLFW_KEY_W));
+        verify(id + "-before-escape", () -> {
+            require(physicalW() && keysReleased(), "Drawer-close precondition requires held physical W with movement suppressed");
+            supplemental(id + "-before", "Actual native drawer before physical Escape; W held with gameplay movement suppressed");
+        });
+        delay(id + "-escape-drawer", 10, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify(id + "-drawer-dismissed", () -> {
+            boolean sameMenu = Minecraft.getInstance().screen == opened[0] && container().getMenu().containerId == menuId[0];
+            require(sameMenu && !(Boolean) container().getClass().getMethod("chestDrawerOpen").invoke(container()) && physicalW(),
+                    "First Escape must dismiss only the native drawer");
+            metrics.put("first_escape_only_closes_drawer", true);
+            supplemental(id + "-menu-open", "First physical Escape dismissed the drawer; the same real Storage menu is still open");
+        });
+        delay(id + "-escape-menu", 12, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify(id + "-menu-closed", () -> {
+            require(Minecraft.getInstance().screen == null && physicalW() && keysReleased(),
+                    "Second Escape must close the native menu and release gameplay input while W remains held");
+            metrics.put("held_W_release_on_second_escape", true);
+            CLEANUP.add(Map.of("check", id + "-physical-close-while-W-held", "movement_keys_released", true,
+                    "physical_W_still_held", true, "guard_observed", true));
+        });
+        delay(id + "-release-W", 10, () -> ParityX11.release(GLFW.GLFW_KEY_W));
+        serverStep(id + "-authoritative-after", () -> after = snapshot());
+        delay(id + "-render-after", 6, () -> {});
+        verify(id + "-record", () -> {
+            boolean conserved = before.totals().equals(after.totals());
+            boolean untouched = same(before.inventory(), after.inventory()) && same(before.chest(), after.chest())
+                    && same(before.cube(), after.cube()) && before.cursor().isEmpty() && after.cursor().isEmpty()
+                    && before.favorites().equals(after.favorites());
+            boolean menuClosed = after.json().get("menu_class").equals("net.minecraft.world.inventory.InventoryMenu")
+                    && ((Number) after.json().get("container_id")).intValue() == 0;
+            metrics.put("server_menu_closed_to_inventory", menuClosed);
+            metrics.put("guard_observed", menuClosed && conserved && untouched && !physicalW() && keysReleased());
+            metrics.put("scope_note", "Native two-stage Escape navigation; unchanged full owned inventories/cube and cursor, with authoritative menu closure");
+            Map<String, Long> delta = new LinkedHashMap<>();
+            INPUTS.forEach((key, count) -> delta.put(key, count - inputBefore.getOrDefault(key, 0L)));
+            metrics.put("physical_event_counts", delta);
+            writeSnapshot(id + "-after", after);
+            String shot = capture(id);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", id); row.put("screen_class", STORAGE); row.put("action", scene.action());
+            row.put("input_method", "physical_x11"); row.put("outcome", new LinkedHashMap<>(metrics));
+            row.put("conservation_passed", conserved); row.put("protected_unchanged", untouched);
+            row.put("before", variant + "/snapshots/" + id + "-before.json");
+            row.put("after", variant + "/snapshots/" + id + "-after.json");
+            row.put("actual_run", run); row.put("commit", commit);
+            row.put("captures", List.of(Map.of("file", shot, "scenario", id, "screen_class", screenName(),
+                    "run", run, "commit", commit, "scope", "Actual game after physical native drawer/menu close; not a headless result")));
+            RESULTS.add(row); event("scenario-observed", row); writeResult(null, false);
+        });
     }
     private static Button findButton(String label) {
         Screen screen = Minecraft.getInstance().screen;

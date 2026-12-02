@@ -1,4 +1,4 @@
-name: Inventory Flow remaining native guards
+name: Inventory Flow native Escape boundary
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
@@ -26,7 +26,7 @@ jobs:
         with:
           gradle-version: '8.14.3'
           cache-read-only: false
-      - name: Reuse exact candidate and completed evidence; prepare two unfinished guards
+      - name: Reuse exact candidate and all passed evidence; prepare native Escape boundary
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Two unfinished guards through physical native user entry points
+      - name: Native drawer and menu Escape boundary with held W
         id: candidate
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
         env:

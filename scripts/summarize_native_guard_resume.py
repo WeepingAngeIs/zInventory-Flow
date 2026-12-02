@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Index unchanged prior originals with two newly executed guards and their real identities."""
+"""Index unchanged native parity/guard originals with the last physical Escape boundary."""
 from __future__ import annotations
 
 import html
@@ -9,7 +9,8 @@ from pathlib import Path
 import struct
 
 from prepare_parity_fixtures import BRANCH, LEGACY, NATIVE, REPOSITORY, STORAGE, sha256, write_json
-from resume_native_guards import SOURCE_RUN, SOURCE_COMMIT, SOURCE_ARTIFACT, JAR, JAR_SHA256, JAR_SIZE, REMAINING
+from resume_native_guards import (SOURCE_RUN, SOURCE_COMMIT, SOURCE_ARTIFACT, JAR, JAR_SHA256, JAR_SIZE,
+                                  REMAINING, PREVIOUS_RUN, PREVIOUS_FILE_COUNT, PREVIOUS_CAPTURE_COUNT)
 
 
 def main() -> int:
@@ -48,7 +49,8 @@ def main() -> int:
         return value
 
     reuse = read("native-resume.json")
-    prior = read("prior/native-parity-summary.json")
+    retained = read("prior/native-guard-summary.json")
+    prior = read("prior/prior/native-parity-summary.json")
     fixture = read("fixture-provenance.json")
     report = read("candidate/result.json")
     check(reuse.get("status") == "verified_reused" and reuse.get("source_commit") == SOURCE_COMMIT
@@ -58,7 +60,7 @@ def main() -> int:
           "Unchanged product/source equivalence is not established")
     for record in reuse.get("original_files", []):
         original(record["file"], record["sha256"])
-    check(len(reuse.get("original_files", [])) == 209, "Prior file set is incomplete")
+    check(len(reuse.get("original_files", [])) == PREVIOUS_FILE_COUNT, "Prior file set is incomplete")
     product = original("jar/" + JAR, JAR_SHA256)
     check(product is not None and len(product) == JAR_SIZE, "Original candidate JAR is incomplete")
     pin = fixture.get("candidate_deliverable", {})
@@ -82,11 +84,13 @@ def main() -> int:
         check(actual.get("version") == pin["version"] and actual.get("sha256") == pin["sha256"],
               "Continuation native dependency identity differs: " + pin["mod_id"])
     rows = report.get("scenario_results", [])
-    check(tuple(row.get("id") for row in rows) == REMAINING, "Only the two unfinished guards must run")
+    check(tuple(row.get("id") for row in rows) == REMAINING, "Only the unfinished native Escape boundary must run")
     for row in rows:
         check(row.get("input_method") == "physical_x11" and row.get("conservation_passed") is True
               and row.get("protected_unchanged") is True and row.get("outcome", {}).get("guard_observed") is True
-              and row.get("outcome", {}).get("server_menu_unchanged") is True,
+              and row.get("outcome", {}).get("server_menu_closed_to_inventory") is True
+              and row.get("outcome", {}).get("first_escape_only_closes_drawer") is True
+              and row.get("outcome", {}).get("held_W_release_on_second_escape") is True,
               "Remaining guard not proven: " + row["id"])
         snapshots = [read(row[phase]) for phase in ("before", "after")]
         check(all(snap.get("synthetic_data_only") is True for snap in snapshots)
@@ -100,7 +104,7 @@ def main() -> int:
 
     # The index relocates references; original reports, images, logs and their
     # run/commit/JAR metadata remain byte-for-byte untouched under prior/.
-    for shot in prior.get("original_captures", []):
+    for shot in retained.get("original_captures", []):
         name = "prior/" + shot["file"]
         if original(name, shot["sha256"]) is not None:
             captures.append({**shot, "file": name, "source_file": shot["file"], "reused": True})
@@ -129,7 +133,7 @@ def main() -> int:
                          "reused": False, "original_unedited": True, "sha256": sha256(value),
                          "pixels": list(struct.unpack(">II", value[16:24]))})
     check(len(prior.get("closed_six_gap_targets", [])) == 6, "Six original direct parity matches are missing")
-    check(len([shot for shot in captures if shot["reused"]]) == 74, "Prior capture index is incomplete")
+    check(len([shot for shot in captures if shot["reused"]]) == PREVIOUS_CAPTURE_COUNT, "Prior capture index is incomplete")
     for scenario in REMAINING:
         check(any(shot.get("scenario") == scenario and not shot["reused"] for shot in captures),
               "Missing original guard screenshot: " + scenario)
@@ -138,16 +142,24 @@ def main() -> int:
         "assembly_commit": commit, "assembly_run": url, "artifact_name": "inventory-flow-native-parity-" + commit,
         "candidate": prior.get("candidate", {}), "candidate_rebuilt": False,
         "new_guard_launch": {"commit": commit, "run": url, "scenarios": rows, "input_cleanup": cleanup},
-        "retained_source_run": f"https://github.com/{REPOSITORY}/actions/runs/{SOURCE_RUN}",
-        "retained_raw_summary": "prior/native-parity-summary.json",
-        "retained_original_launch_status": "Failed at the native helmet fixture lookup; its 24 completed rows are independently retained",
+        "retained_source_run": f"https://github.com/{REPOSITORY}/actions/runs/{PREVIOUS_RUN}",
+        "retained_product_build_run": f"https://github.com/{REPOSITORY}/actions/runs/{SOURCE_RUN}",
+        "retained_raw_summary": "prior/native-guard-summary.json",
+        "retained_original_launch_status": "Six native matches and three additional guards passed; the later fixture expected the first drawer Escape to close the entire menu. Both original failures remain unchanged.",
         "six_gap_targets": prior.get("six_gap_targets", []),
         "closed_six_gap_targets": prior.get("closed_six_gap_targets", []),
-        "comparisons": prior.get("comparisons", []), "comparisons_base_directory": "prior/",
-        "retained_completed_candidate_scenarios": 24, "retained_legacy_scenarios": 23,
+        "comparisons": prior.get("comparisons", []), "comparisons_base_directory": "prior/prior/",
+        "retained_completed_candidate_scenarios": 26, "retained_legacy_scenarios": 23,
         "retained_dedicated_stages": 47, "retained_headless_tests": 24,
         "headless_scope": "Original hosted logs/XML/HTML from run 46842852072; no screenshot exists and no tests were repeated",
         "dedicated_scope": prior.get("dedicated", {}),
+        "dedicated_base_directory": "prior/prior/",
+        "retained_guard_sources": [
+            {"file": "prior/candidate/result.json", "run": f"https://github.com/{REPOSITORY}/actions/runs/{PREVIOUS_RUN}",
+             "scope": "Protected native-slot crossing and settings-drawer movement suppression both passed"},
+            {"file": "prior/prior/candidate/result.json", "run": f"https://github.com/{REPOSITORY}/actions/runs/{SOURCE_RUN}",
+             "scope": "Six direct legacy matches, native focus suppression, held-key focus loss and close"},
+        ],
         "original_captures": captures, "integrity_issues": issues,
         "limitations": prior.get("limitations", []), "full_pack_parity": False, "removal_clearance": False,
     }
@@ -159,11 +171,11 @@ def main() -> int:
         "", f"- JAR: {JAR}", f"- Size: {JAR_SIZE} bytes", f"- SHA-256: {JAR_SHA256}",
         f"- Product/build commit: {SOURCE_COMMIT}",
         f"- Product/build and completed native/dedicated run: https://github.com/{REPOSITORY}/actions/runs/{SOURCE_RUN}",
-        f"- Two-guard continuation commit: {commit}", f"- Two-guard continuation run: {url}",
+        f"- Final Escape-boundary continuation commit: {commit}", f"- Final continuation run: {url}",
         "", "## Evidence and scope",
         "", "All six targeted behaviors are directly matched against the retained separate legacy launch.",
-        "The original candidate run completed 24 observations, including the native focused-control guard.",
-        "Only the two unfinished guards are executed here with the same external candidate JAR.",
+        "The candidate has 26 retained completed observations, including native focus, protected crossing and settings-drawer suppression.",
+        "Only the native two-stage Escape boundary is executed here with the same external candidate JAR.",
         "The earlier failure is retained unchanged under prior/; completing a guard later does not change that run's conclusion.",
         "", "The 47 dedicated stages and 24 headless tests retain run 46842852072 and its exact production-byte proof.",
         "Dedicated item gestures are programmatic with physical movement/focus input; its separate vanilla server has no Inventory Flow.",
