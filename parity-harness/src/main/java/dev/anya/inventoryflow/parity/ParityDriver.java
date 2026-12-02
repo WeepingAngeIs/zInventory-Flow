@@ -108,6 +108,10 @@ public final class ParityDriver {
                             Set<String> favorites, Map<String, Object> json) {}
 
     public ParityDriver() {
+        if (Boolean.getBoolean("flowparity.nativeDedicated")) {
+            new NativeDedicatedDriver();
+            return;
+        }
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(this::tick);
         bus.addListener(EventPriority.LOWEST, true, ParityDriver::mousePressed);

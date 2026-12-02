@@ -144,7 +144,8 @@ final class ParityProvenance {
             Map<String, Object> candidate = records.get("inventoryflow");
             JsonObject deliverable = fixture.getAsJsonObject("candidate_deliverable");
             String sourceCommit = System.getenv("GITHUB_SHA"), sourceRun = System.getenv("GITHUB_RUN_ID");
-            boolean remaining = Boolean.getBoolean("flowparity.remainingGuards");
+            boolean remaining = Boolean.getBoolean("flowparity.remainingGuards")
+                    || Boolean.getBoolean("flowparity.nativeDedicated");
             if (remaining) {
                 sourceCommit = "8e12ffb370a04637dd7768b6cd64a794b5a1971f";
                 sourceRun = "46842852072";

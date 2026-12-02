@@ -15,6 +15,7 @@ neoForge {
             programArguments.addAll('--username', 'FlowParityCI', '--width', '1280', '--height', '720')
             systemProperty 'flowparity.variant', 'candidate'
             systemProperty 'flowparity.remainingGuards', providers.gradleProperty('remainingNativeGuards').getOrElse('false')
+            systemProperty 'flowparity.nativeDedicated', providers.gradleProperty('nativeDedicated').getOrElse('false')
             systemProperty 'flowparity.evidence', project.file('../parity-evidence').absolutePath
         }
         legacyClient {
