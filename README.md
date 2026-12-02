@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 native right-drag distribution
+
+One additional connected Accessories case **passed** in [run 46954914488](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46954914488), harness 6d1db5c08b509fe548810616aa6f6590239e5abf, using the unchanged ui.1 JAR. Physical pickup and right drag distributed an eight-apple stack into three ordinary slots at one item each, leaving five on the cursor while crossing populated protected slots. All 35 owned items across 7 exact component identities survived normal close and native reopen; all destination counts remained one and protected items/components were unchanged. The approved dedicated server had no Inventory Flow or diagnostic mod and its binary/launch manifest was unchanged.
+
+[Artifact 15646577136](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46954914488/artifacts/15646577136) consolidates **110 original PNGs: five new and 105 retained**, including the harvested c6218996 settings-return gather below. [Exact identities, original captures, counts and comparison limits](docs/NATIVE_DISTRIBUTION.md). The retained integrated comparison began with 12 apples; this dedicated check began with eight. No passing matrix was rerun, no new legacy A/B comparison is claimed, and native sorting remains unsupported. Keep all four old mods; no removal clearance.
+
 ## Exact ui.1 native inventory regression
 
 The settings-return protected-gather case **passed** in [run 46949084348](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46949084348), harness c6218996e9b920d51ef1016803c30f373122638b, and was harvested without repeating it. The unchanged ui.1 JAR gathered 8 + 5 + 7 plain apples after actual settings controls; protected slots/components stayed unchanged, and all 35 owned items across 7 identities survived normal close and native reopen against the approved unchanged dedicated server. [Artifact 15641409447](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46949084348/artifacts/15641409447) contains 105 original PNGs, including five from that run and 100 retained. [Exact identities, counts, original capture paths and limits](docs/UI_INVENTORY_REGRESSION.md). This does not clear full-pack replacement; keep all four old mods.
