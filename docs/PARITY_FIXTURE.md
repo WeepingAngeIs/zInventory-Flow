@@ -29,13 +29,40 @@ commit. `fixture-provenance.json` records both identities. The deliverable under
 `parity-evidence/jar/` is a byte-for-byte copy of that candidate, never a new
 build or a repackaged dependency bundle.
 
+## Completed comparison outcome
+
+[Run 46819532221](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46819532221)
+at diagnostic commit `bdf8d7902934f8516a04d2022b55216c3fc284e6` completed the
+legacy client's 23 observations and reused the completed candidate's 23
+observations without changing their original files or provenance.
+[Artifact 15575572829](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46819532221/artifacts/15575572829),
+named `inventory-flow-packaged-parity-bdf8d7902934f8516a04d2022b55216c3fc284e6`,
+contains 51 original PNGs: 26 candidate captures from run `46817007341` and
+25 fresh legacy captures. Its ZIP SHA-256 is
+`bff0a47189b3299c0cb64b5770f220c5dbee2b97aeac70287909b245faf2aaf9`.
+
+**The workflow remains failed and removal is not cleared.** Six measured
+legacy behaviors were absent in the candidate. One legacy experimental
+Accessories wheel case also changed a protected crafting input. The original
+conservation tally excluded that custom input, so its reported one-stone
+deficit is an accounting limitation, not evidence of deletion or duplication.
+The protected crafting-region change is real. Original raw results, assertions,
+screenshots and artifact bytes remain unchanged.
+
+See [the completed outcome interpretation](PARITY_RESULTS.md) for the direct
+comparison and wheel details, and [the coverage matrix](PARITY_COVERAGE.md) for
+what remains historical, simulated, missing or unrun. The following section
+preserves the earlier partial attempt and the reason its candidate evidence was
+reused.
+
 ## Completed candidate evidence and legacy continuation
 
 The second hosted attempt completed the candidate's **23 observations** and
 captured **26 original in-game PNGs**. Its legacy launch completed **zero
 scenarios** because the diagnostic driver began before the world loading screen
-had closed. **Direct legacy parity remains incomplete; this result does not
-clear removal of the four old JARs.**
+had closed. **That attempt alone did not complete direct legacy parity or
+clear removal of the four old JARs.** The continuation above supplies the
+previously missing legacy observations.
 
 | Evidence identity | Recorded value |
 | --- | --- |
@@ -73,8 +100,9 @@ remained. Experimental Accessories right-drag produced destination counts
 distribution exercised on the ordinary inventory. Accessories wheel transfers,
 middle-click sorting and movement remained inactive. Storage retained its
 native favorite, grid navigation and text search; Inventory Flow did not enable
-movement there. These observations do not yet establish which functions the
-legacy stack would lose, because that control run reached no scenario.
+movement there. Those candidate-only observations did not establish which
+legacy functions would be lost; the completed continuation now establishes
+the six differences listed in the results report.
 
 The legacy result records all four expected controllers loaded, followed by
 `inventory-movement-default-close-previous` timing out on `PauseScreen`. The
@@ -83,16 +111,16 @@ driver had treated player/server availability as world readiness while
 pause menu. Its `legacy/screenshots/failure-observed-frame.png` remains an
 infrastructure-failure capture, not a legacy function result.
 
-The next hosted continuation will **reuse the completed candidate evidence
-unchanged and run only the legacy launch**. The sole scenario-driver correction
-adds `mc.screen == null` and `mc.getOverlay() == null` to the world-readiness
+The hosted continuation **reused the completed candidate evidence unchanged
+and ran only the legacy launch**. The sole scenario-driver correction
+added `mc.screen == null` and `mc.getOverlay() == null` to the world-readiness
 condition before planning starts. It changes no gesture, fixture content,
-assertion or outcome criterion. Reuse must verify the source artifact identity
+assertion or outcome criterion. Reuse verified the source artifact identity
 and ZIP checksum, the exact candidate bytes, and the permitted one-line
 readiness difference. Imported candidate JSON, logs and original captures keep
 their actual run `46817007341` and diagnostic commit `aab2163ac18334ac9445c565c059b75c6fac90cd`;
-they must not be relabeled as captures or tests from the continuation. New
-legacy evidence will identify its own run and commit in the consolidated batch.
+they are not relabeled as captures or tests from the continuation. The legacy
+evidence identifies run `46819532221` and diagnostic commit `bdf8d7902934f8516a04d2022b55216c3fc284e6`.
 
 This completed candidate fixture still uses a disposable **integrated server**,
 not the full Unyielding pack or the separately tested dedicated server. Original
@@ -259,18 +287,22 @@ records that there is no screenshot.
 | --- | --- | --- |
 | Ordinary player inventory and chest drag/wheel | Actual input behavior, resulting server-observed stacks, cursor state and totals with each controller set | Protection and cancellation still depend on the exact tested slot region and event sequence |
 | Middle click on an ordinary bounded region | Candidate sorting and legacy response to the same physical input | The four removed legacy mods do **not** supply the pack's generic middle-click sort; the pack maps it to SophisticatedCore, absent from this fixture |
-| Accessories experimental/original menus | Native menu behavior and each controller's interference or fallback on actual supported mod screens | Fix 1.4.0 already suppresses Mouse Tweaks wheel transfers in Accessories; Flow deliberately denies all its item automation there, which may also omit legacy drag on ordinary player rows |
+| Accessories experimental/original menus | Native menu behavior and each controller's interference or fallback on actual supported mod screens | Fix 1.4.0 intends to suppress wheel transfers, but the observed experimental wheel moved a stone into a protected crafting input; original-variant wheel was unchanged. Flow denies its own item automation here and lacks the demonstrated legacy drag behaviors |
 | Accessories or Storage movement | Whether the legacy controller moves and whether candidate safe fallback denies movement | The candidate's denial can be a deliberate loss of a legacy-enabled behavior; a safety pass is not parity for movement |
 | Anya Storage wheel and middle click | The native view's scrolling and favorite behavior with each controller set | These are Storage's own inputs and protocol; Flow does not add generic drag, transfers or sorting to its proxy slots |
-| Typing and focus changes | Only the actual chat/search/rename/focus controls exercised by the new driver | Unexercised proprietary fields and all absent pack integrations remain unverified |
+| Typing and focus changes | Actual vanilla recipe-book search, Storage search and physical focus/close transitions | Chat, rename and other controls retain their separately scoped historical evidence; unexercised proprietary fields and absent integrations remain unverified |
 
 The [Fix author's
 description](https://www.curseforge.com/minecraft/mc-mods/mousetweaks-x-accessories-fix)
-states that it disables Wheel Tweak in the Accessories GUI. That is an intended
-legacy compatibility behavior, not missing candidate functionality. Conversely,
-the candidate denying a drag or movement that demonstrably works under the
-legacy stack must be reported as a difference, even when conservative denial
-is the safe choice.
+states that it disables Wheel Tweak in the Accessories GUI. This describes the
+intended behavior; the exact fix JAR also declares both screen mixins. The
+completed experimental-screen observation nevertheless moved one stone into
+native crafting input, while the original variant was unchanged. The runtime
+cause of that discrepancy was not captured. Do not treat the experimental
+result as an intentional no-op or successful ordinary-region transfer. The
+candidate also denies drag and movement that demonstrably work under the
+legacy stack; those six differences remain removal blockers even though the
+candidate's conservative fallback passed its own protection checks.
 
 InvMove's background hiding is not reproduced by Inventory Flow. InvMoveCompats
 has integrations for recipe-overlay search and other mod screens; loading its

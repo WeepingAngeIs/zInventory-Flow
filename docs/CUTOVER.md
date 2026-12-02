@@ -4,6 +4,16 @@ No pack, installation, save, live server or TEST profile has been changed by thi
 
 Do not remove the four old JARs until the relevant hosted evidence and the complete pack acceptance gate pass. Accessories and Anya Storage must remain installed.
 
+The [completed packaged comparison](PARITY_RESULTS.md) directly demonstrates
+six legacy behaviors missing from this exact candidate: gather in both
+Accessories layouts, right-drag distribution in experimental Accessories,
+movement in both Accessories layouts, and movement in Anya Storage. Its
+legacy experimental-wheel case also changed a protected crafting input; the
+workflow remains failed. The [coverage matrix](PARITY_COVERAGE.md) separates
+this result from historical dedicated-server checks and unrun full-pack A/B.
+These are concrete blockers to a four-JAR cutover, not installation instructions
+or authorization to change a live or TEST profile.
+
 ## Isolated acceptance procedure
 
 1. Duplicate the intended pack into an independently named disposable test profile and preserve its current mod list, `options.txt` and configs. Record the actual client/server versions and JAR hashes. This document does not authorize or perform that installation.
