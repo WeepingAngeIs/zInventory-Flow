@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 ordinary chest middle-click sort
+
+One standard 27-slot chest **passed on its first hosted attempt** in [run 46986606276](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46986606276), diagnostic commit 7313020e166015ef231234cac25a780e66c7bd90, with the unchanged exact ui.1 JAR. A physical block right-click opened the real chest, then one middle-click completed eight server-confirmed interactions: 8 + 5 plain apples became 13, nine named apples stayed separate, and stone sorted afterward. All 41 player slots stayed unchanged. Physical close and reopen retained every chest component and all 35 owned items across seven identities, matching the unchanged dedicated server.
+
+[Artifact 15664080433](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46986606276/artifacts/15664080433) consolidates **122 original PNGs: four new and 118 retained**, with exact snapshots, physical events, server reads and JAR provenance. [Exact candidate/hash, before/after/reopen evidence, approved pins and scope](docs/CHEST_SORT.md). No product change or rebuild was needed. Normal-inventory and Accessories passing cases were retained without rerunning them. Accessories and Anya Storage generic sorting remain unsupported; keep all four old mods, with no replacement clearance.
+
 ## Exact ui.1 normal-inventory middle-click sort
 
 The normal-player-inventory sort/reopen case **passed** in [run 46962422019](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46962422019), diagnostic commit 55c8202c3e27741db93d703a1a66763adb17b9cf, with the unchanged 89,010-byte ui.1 JAR. Physical E and middle-click completed 12 server-confirmed pickup/place requests in the 27 main slots. Plain apples 8 + 5 + 7 consolidated to 20, nine named apples stayed separate, and stone moved into registry order. Populated crafting input/output, hotbar, armor and offhand were unchanged during sorting. All 35 owned items across seven exact component identities survived normal close and physical reopen; every reopened slot matched the dedicated server.
