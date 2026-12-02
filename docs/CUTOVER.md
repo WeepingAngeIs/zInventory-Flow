@@ -12,6 +12,11 @@ current-profile dependency-identity gates. The original legacy wheel failure
 remains recorded: it changed a protected crafting input, a behavior Flow must
 not reproduce. These documents do not authorize changes to a live or TEST profile.
 
+The [native dedicated check](NATIVE_DEDICATED.md) now proves one physical
+Accessories protected-slot gesture and authoritative conservation with the
+unchanged packaged candidate. The broader native dedicated and full-pack gates
+remain incomplete. This scoped pass does not authorize removing the old mods.
+
 ## Isolated acceptance procedure
 
 1. Duplicate the intended pack into an independently named disposable test profile and preserve its current mod list, `options.txt` and configs. Record the actual client/server versions and JAR hashes. This document does not authorize or perform that installation.

@@ -6,6 +6,13 @@ The final native two-stage Escape boundary passed in run 46849079845. The comple
 scope is 27 candidate observations across three launches, with unchanged product
 bytes. No four-mod removal clearance or cutover is granted; keep the old mods.
 
+The subsequent [native dedicated continuation](NATIVE_DEDICATED.md) passed one
+physical Accessories protected-slot case in run 46868761315, with this same
+packaged JAR and an unchanged separate server. It compared the retained
+integrated result without repeating this matrix. Its consolidated artifact has
+84 original PNGs; the 80-capture integrated batch below retains its original
+identity and scope.
+
 ## Exact candidate and completed evidence
 
 | Property | Value |
@@ -118,4 +125,4 @@ The baseline workflow failed on one experimental Accessories wheel case: legacy 
 
 No native Flow wheel, generic sort, hotbar drag, equipment drag or shift-transfer is granted. Native Storage favorite/navigation remain distinct from item transfer/sort. The four legacy mods do not supply generic middle-click sorting; SophisticatedCore and full-pack sort conflicts are outside this fixture.
 
-Full Unyielding, native EMI/JEI/Reliable EMI integration, remote/tablet Storage, native withdrawal dragging, other versions, proprietary currency/ghost/locked menus, personalized bindings and live installed JAR byte identity remain uncertified. The published 391-entry pack is accessible and reconstructible in principle; a full-pack A/B has not been run. The focused native comparison uses an integrated NeoForge server, not a native-mod dedicated server; the separate vanilla dedicated test uses byte-matched production classes and programmatic inventory gestures. Original Accessories opening uses its real server opening API; Experimental opening and Storage block opening are physical, as are all measured native interactions. Full remapping through the normal UI and every individual movement/jump/sprint binding have not been walked. Mouse/scancode movement bindings and InvMove background hiding remain unsupported. Existing historical results keep their original candidate/run. Keep all four legacy mods until complete replacement gates are proved. CUTOVER.md remains documentation-only cutover/rollback guidance.
+Full Unyielding, native EMI/JEI/Reliable EMI integration, remote/tablet Storage, native withdrawal dragging, other versions, proprietary currency/ghost/locked menus, personalized bindings and live installed JAR byte identity remain uncertified. The published 391-entry pack is accessible and reconstructible in principle; a full-pack A/B has not been run. The six-case native comparison uses an integrated NeoForge server. The later [dedicated continuation](NATIVE_DEDICATED.md) verifies one physical Accessories protected-slot gesture with the exact external JAR on an unchanged native-mod dedicated server; the rest of the native dedicated matrix, including Storage UI gestures, remains incomplete. The separate vanilla dedicated test uses byte-matched production classes and programmatic inventory gestures. Original Accessories opening uses its real server opening API; Experimental opening and Storage block opening are physical, as are all measured native interactions. Full remapping through the normal UI and every individual movement/jump/sprint binding have not been walked. Mouse/scancode movement bindings and InvMove background hiding remain unsupported. Existing historical results keep their original candidate/run. Keep all four legacy mods until complete replacement gates are proved. CUTOVER.md remains documentation-only cutover/rollback guidance.
