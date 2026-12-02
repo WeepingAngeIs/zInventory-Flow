@@ -110,7 +110,8 @@ public final class ParityDriver {
     public ParityDriver() {
         if (Boolean.getBoolean("flowparity.settingsUi")) { new SettingsUiDriver(); return; }
         if (Boolean.getBoolean("flowparity.nativeDedicated")) {
-            if (Boolean.getBoolean("flowparity.normalInventorySort")) new InventorySortDriver();
+            if (Boolean.getBoolean("flowparity.chestSort")) new ChestSortDriver();
+            else if (Boolean.getBoolean("flowparity.normalInventorySort")) new InventorySortDriver();
             else if (Boolean.getBoolean("flowparity.storageDedicated")) new StorageDedicatedDriver();
             else new NativeDedicatedDriver();
             return;
