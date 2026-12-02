@@ -144,12 +144,28 @@ final class ParityProvenance {
             Map<String, Object> candidate = records.get("inventoryflow");
             JsonObject deliverable = fixture.getAsJsonObject("candidate_deliverable");
             String sourceCommit = System.getenv("GITHUB_SHA"), sourceRun = System.getenv("GITHUB_RUN_ID");
+            boolean remaining = Boolean.getBoolean("flowparity.remainingGuards");
+            if (remaining) {
+                sourceCommit = "8e12ffb370a04637dd7768b6cd64a794b5a1971f";
+                sourceRun = "46842852072";
+                require(fixture.has("candidate_reused") && fixture.get("candidate_reused").getAsBoolean()
+                        && !fixture.get("candidate_rebuilt").getAsBoolean()
+                        && "77fe81dcf00120fac11206b3ddfb309178993924738bb3e19e59c7508647c3c7".equals(candidate.get("sha256"))
+                        && "15585439866".equals(deliverable.get("source_artifact_id").getAsString()),
+                        "Remaining guards require the original hash-pinned beta.2 package");
+                JsonObject reuse = JsonParser.parseString(Files.readString(evidence.resolve("native-resume.json"))).getAsJsonObject();
+                require("verified_reused".equals(reuse.get("status").getAsString())
+                        && sourceCommit.equals(reuse.get("source_commit").getAsString())
+                        && System.getenv("GITHUB_SHA").equals(reuse.get("assembly_commit").getAsString())
+                        && System.getenv("GITHUB_RUN_ID").equals(reuse.get("assembly_run").getAsString()),
+                        "Source and completed-evidence reuse was not verified for this launch");
+            }
             require(deliverable.get("sha256").getAsString().equals(candidate.get("sha256")), "Tested JAR differs from deliverable");
             require(sourceCommit.equals(fixture.get("candidate_commit").getAsString())
                             && sourceCommit.equals(deliverable.get("source_commit").getAsString())
                             && sourceRun.equals(deliverable.get("source_run_id").getAsString()), "Wrong hosted candidate provenance");
-            require(fixture.get("candidate_rebuilt").getAsBoolean() && "0.1.0-beta.2".equals(candidate.get("version")),
-                    "Native parity requires this run's newly packaged beta.2 candidate");
+            require((remaining || fixture.get("candidate_rebuilt").getAsBoolean()) && "0.1.0-beta.2".equals(candidate.get("version")),
+                    "Native parity requires the verified beta.2 candidate");
             Path delivered = evidence.resolve(deliverable.get("path").getAsString()).toRealPath();
             require(delivered.getParent().equals(evidence.resolve("jar"))
                     && sha256(delivered).equals(candidate.get("sha256")), "Delivered and loaded physical JAR bytes differ");
@@ -160,7 +176,8 @@ final class ParityProvenance {
             packaged.put("loaded_from_mods", true);
             packaged.put("candidate_commit", sourceCommit);
             packaged.put("candidate_build_run", sourceRun);
-            packaged.put("candidate_artifact_scope", "This run's consolidated native-parity evidence artifact");
+            packaged.put("candidate_artifact_scope", remaining ? "Unchanged original JAR from run 46842852072, artifact 15585439866"
+                    : "This run's consolidated native-parity evidence artifact");
             packaged.put("production_class", CANDIDATE_CLASS);
             result.put("packaged_candidate", packaged);
         }

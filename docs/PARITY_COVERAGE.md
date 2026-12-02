@@ -1,4 +1,9 @@
-# Inventory Flow parity coverage audit
+# Historical beta.1 parity coverage audit
+
+This document preserves the beta.1 audit and its original evidence identities.
+The current beta.2 implementation, six-gap results, new dedicated regression,
+and remaining limits are recorded in [the native follow-up](NATIVE_PARITY_FOLLOWUP.md).
+Statements below about disabled native movement/dragging describe beta.1 only.
 
 The completed exact-packaged candidate run establishes the bounded physical-input
 scope described below. Dedicated-server, latency, chat/rename and active-operation

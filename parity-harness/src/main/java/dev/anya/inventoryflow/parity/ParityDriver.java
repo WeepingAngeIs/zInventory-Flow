@@ -212,6 +212,17 @@ public final class ParityDriver {
             p.setGameMode(GameType.SURVIVAL);
             teleport(p, null);
         });
+        if (Boolean.getBoolean("flowparity.remainingGuards")) {
+            require(variant.equals("candidate"), "Remaining guards require the exact reused candidate");
+            enableMovementForRemainingGuards();
+            nativeProtectedCrossing();
+            storageDrawerGuard();
+            closeScreen("final-close");
+            delay("final-input-release", 12, ParityX11::releaseAll);
+            verify("final-cleanup-state", () -> CLEANUP.add(Map.of("check", "after_final_close",
+                    "physical_w_released", !physicalW(), "movement_keys_released", keysReleased(), "screen", screenName())));
+            return;
+        }
         movement("inventory-movement-default", INVENTORY, false);
         enableMovementThroughUi();
         movement("inventory-movement-enabled", INVENTORY, false);
@@ -724,7 +735,18 @@ public final class ParityDriver {
             delay(id + "-cross-native-slot-" + menuIndex, 18, () -> point(container().getMenu().getSlot(menuIndex)));
             verify(id + "-native-hover-" + menuIndex, ParityDriver::verifyHover);
         }
-        pointPlayer(id + "-cross-equipped-helmet", 39);
+        delay(id + "-cross-equipped-helmet", 18, () -> {
+            ItemStack equipped = Minecraft.getInstance().player.getInventory().getItem(39);
+            require(equipped.is(Items.IRON_HELMET), "Equipped fixture sentinel is absent");
+            List<Slot> matches = container().getMenu().slots.stream().filter(Slot::isActive)
+                    .filter(slot -> ItemStack.matches(slot.getItem(), equipped)).toList();
+            require(matches.size() == 1, "Visible native equipped-sentinel slot is ambiguous or absent");
+            Slot slot = matches.getFirst();
+            metrics.put("native_equipment_slot_class", slot.getClass().getName());
+            metrics.put("native_equipment_container_class", slot.container.getClass().getName());
+            point(slot);
+        });
+        verify(id + "-native-equipment-hover", ParityDriver::verifyHover);
         pointPlayer(id + "-cross-hotbar", 0);
         pointPlayer(id + "-different-components", 12);
         pointPlayer(id + "-third", 11);
@@ -761,6 +783,21 @@ public final class ParityDriver {
             metrics.put("server_horizontal_distance", distance);
             metrics.put("guard_observed", !movementInputSeen && maxMovement < 0.08 && distance < 0.08 && keysReleased());
         });
+    }
+
+    private static void enableMovementForRemainingGuards() {
+        // Fresh-fixture opt-in only. Completed layout/remapping and gameplay
+        // scenarios are retained from the original run, not repeated here.
+        delay("remaining-settings-escape", 15, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        clickButton("remaining-settings-entry", "Inventory Flow");
+        step("remaining-settings-visible", () -> {}, () -> screenName().equals(SETTINGS) && elapsed(10));
+        clickButton("remaining-settings-movement-opt-in", "Movement: off");
+        verify("remaining-settings-opt-in-observed", () -> require(findButton("Movement: on") != null,
+                "Fresh guard fixture did not opt in through the actual UI"));
+        clickButton("remaining-settings-done", "Done");
+        delay("remaining-settings-close-pause", 15, () -> ParityX11.tap(GLFW.GLFW_KEY_ESCAPE));
+        verify("remaining-settings-returned-game", () -> require(Minecraft.getInstance().screen == null,
+                "Guard setup did not return to gameplay"));
     }
     private static Button findButton(String label) {
         Screen screen = Minecraft.getInstance().screen;

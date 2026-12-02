@@ -7,8 +7,8 @@ This is the implementation matrix. Passing tests are recorded separately in the 
 | Survival player inventory | Main sort; bounded drag/wheel between main and hotbar | Opt-in | Recipe book must be closed; crafting/equipment/offhand are excluded; hotbar never sorted |
 | Vanilla chest/barrel/ender chest | Explicit container or player region | Opt-in | Requires nearby matching block-opening evidence; no disguised shop menus |
 | Vanilla hopper, dispenser/dropper | Explicit container or player region | Opt-in | Same block-origin restriction |
-| Accessories beta.53 screens | Disabled; native behavior retained | Disabled | Equipment, sidebar crafting, dynamic/hidden slots and target ownership require an explicit future adapter |
-| Anya Storage beta.9 screen | Disabled; its native protocol retained | Disabled | Display proxies are not ordinary slots; storage actions require its existing server API |
+| Accessories 1.1.0-beta.53 + owo 0.12.15.5-beta.1 | Left/right drag only in the 27 ordinary main-player slots | Opt-in for the exact self-owned valid original/experimental menu | Experimental slots require visible native component identity; hotbar, crafting, equipment, sidebar, shift-transfer, wheel and sort remain native; focused native controls suppress movement |
+| Anya Storage 0.3.0-beta.9-camera | Native protocol and controls retained | Opt-in only for a physically opened cube view | Display proxies are not ordinary slots; search, settings drawer, remote/private/tablet and other views suppress Flow movement |
 | Crafting/anvil/furnace/workstations | Vanilla handling | Disabled | Output/fuel/input restrictions and text entry are not inferred |
 | Sophisticated storage/backpacks | Native handling | Disabled | Native sort and transfer controls remain intact |
 | Creative, spectator, shops, currency, custom/ghost menus | No Flow automation | No unknown-screen movement | Unknown classes cannot be enabled by config; hidden server semantics cannot be certified client-side |
@@ -22,7 +22,7 @@ The four old mods must be absent in the isolated acceptance fixture. Inventory F
 1. Hosted Java 21 compile and meaningful planner tests, including randomized component/count conservation and interrupted click prefixes.
 2. Real NeoForge 21.1.249 client connected to a separate dedicated 1.21.1 server without Inventory Flow, including latency, exact component preservation, bounded sort, wheel direction, drag and cancellation.
 3. Actual screenshots of settings at small/normal GUI size, inventory before/after sort, container/drag, typing suppression and unknown-screen fallback. Each capture is tied to its scenario, commit and Actions run.
-4. Actual Accessories and version-matching Anya Storage GUI fallback checks with their own fixture provenance. These demonstrate non-interference; they do not prove replacement-feature parity on those screens.
+4. Actual Accessories and version-matching Anya Storage physical-input A/B for the six native parity gaps, plus protected-slot and input-release guards. Read the exact results and remaining native scope in [the beta.2 follow-up](NATIVE_PARITY_FOLLOWUP.md); a matching no-op is not a replacement feature.
 5. Full current Unyielding pack acceptance against its real dedicated-server setup, using disposable test data, with the four old mods disabled and Accessories/Anya Storage retained. This gate is not replaced by a small synthetic CI fixture.
 
 Headless unit checks have logs/results and **no screenshot**. A settings/demo capture is not evidence for a network or full-pack test. The consolidated artifact retains original captures and explicit scopes.
