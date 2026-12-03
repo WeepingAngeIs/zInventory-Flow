@@ -1,5 +1,5 @@
-name: Inventory Flow ui.1 consecutive native sort idempotence
-run-name: Exact ui.1 second middle-click preserves sorted inventory
+name: Inventory Flow ui.1 native named-stack wheel transfer
+run-name: Exact ui.1 one named apple through native wheel transfer
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
@@ -31,7 +31,7 @@ jobs:
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_normal_sort_repeat.py
+        run: python3 scripts/prepare_chest_wheel_named.py
       - name: Compile only the separate disposable regression driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
@@ -40,23 +40,23 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Native consecutive sort idempotence only
+      - name: Native named-stack wheel transfer only
         id: candidate
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
           ORG_GRADLE_PROJECT_nativeDedicated: 'true'
-          ORG_GRADLE_PROJECT_normalInventorySortRepeat: 'true'
+          ORG_GRADLE_PROJECT_chestWheelNamed: 'true'
         run: bash scripts/run_native_dedicated.sh
-      - name: Gate first conservation and second-sort no-op
+      - name: Gate exact named component transfer and protected slots
         if: always()
-        run: python3 scripts/summarize_normal_sort_repeat.py
+        run: python3 scripts/summarize_chest_wheel_named.py
       - name: One consolidated original-evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: inventory-flow-normal-sort-repeat-${{ github.sha }}
+          name: inventory-flow-chest-wheel-named-${{ github.sha }}
           path: parity-evidence/
           if-no-files-found: warn
           retention-days: 30
