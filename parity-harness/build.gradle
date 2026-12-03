@@ -29,6 +29,7 @@ neoForge {
             systemProperty 'flowparity.normalInventorySortOff', providers.gradleProperty('normalInventorySortOff').getOrElse('false')
             systemProperty 'flowparity.normalInventorySortRepeat', providers.gradleProperty('normalInventorySortRepeat').getOrElse('false')
             systemProperty 'flowparity.chestWheelNamed', providers.gradleProperty('chestWheelNamed').getOrElse('false')
+            systemProperty 'flowparity.chestWheelScreenOff', providers.gradleProperty('chestWheelScreenOff').getOrElse('false')
             // The pinned owo release defaults dev launches to debug-only network
             // registration. Match its normal production client mode; do not set
             // a handshake override or change the stock dedicated server.
