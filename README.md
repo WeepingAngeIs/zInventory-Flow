@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 ordinary chest upward wheel transfer
+
+The complementary native upward path **passed on its first hosted attempt** in [run 47001591554](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47001591554), diagnostic commit 7c3644632e32fa554bf92173aa86d67d3d6ca962, using the unchanged exact ui.1 JAR. One physical wheel-up notch pulled one plain apple into the hovered chest stack: 8 → 9. The last matching player stack supplied it, 7 → 6; the earlier matching stack stayed five, the named stack stayed nine, and every unrelated player/chest slot stayed unchanged. All 35 owned items across seven exact component identities survived physical close and fresh reopen, matching the unchanged dedicated server.
+
+[Artifact 15670551109](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47001591554/artifacts/15670551109) consolidates **141 original PNGs: four new and 137 retained**. [Exact candidate/hash, original before/after/reopen captures, input proof and limitations](docs/CHEST_WHEEL_UP.md). All 659 previous evidence files were retained byte-for-byte. The passing downward/OFF case and earlier sorting, Accessories and Storage checks were not repeated. No product fix or rebuild was needed; keep all four legacy mods, with no replacement clearance.
+
 ## Exact ui.1 ordinary chest wheel transfer
 
 One native wheel-transfer case and its disabled control **passed on the first hosted attempt** in [run 46997589912](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/46997589912), diagnostic commit abc4060bddc705d4c856bca0ec6d881308a4ad39, with the unchanged exact ui.1 JAR. One physical wheel-down notch over an ordinary chest stack moved one apple: chest 8 → 7, compatible player stack 5 → 6. The nine component-distinct named apples and every other player/chest slot stayed unchanged. Disabling Wheel through actual settings made the same notch produce zero transfer and zero new operations. All 35 owned items across seven exact component identities survived physical close and fresh reopen, matching the unchanged dedicated server.
