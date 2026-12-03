@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 full-destination chest wheel boundary
+
+One native no-room boundary **passed on its first hosted attempt** in [run 47005082562](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47005082562), diagnostic commit 517d1e070fe5794302e6bbcef555646b615f5543, using the unchanged exact ui.1 JAR. All 27 chest slots held existing apples, leaving no empty or compatible destination for the hovered two-stone player stack. One physical wheel-down notch reported `Wheel transfer: nothing to move`, with zero new operations or completed clicks. Every chest/player slot, component and empty cursor stayed unchanged through physical close and fresh reopen, matching the unchanged dedicated server: 35 items across seven identities and no drops.
+
+[Artifact 15672410635](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47005082562/artifacts/15672410635) consolidates **145 original PNGs: four new and 141 retained**. [Exact JAR/hash, native input, authoritative counts, original captures and scope](docs/CHEST_WHEEL_FULL.md). All 697 previous evidence files were retained byte-for-byte. Normal up/down/OFF and all prior passing cases were not repeated. This proves a fully occupied incompatible destination; matching-stack saturation is outside this new native result. No product change or rebuild was needed; keep all four legacy mods, with no replacement clearance.
+
 ## Exact ui.1 ordinary chest upward wheel transfer
 
 The complementary native upward path **passed on its first hosted attempt** in [run 47001591554](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47001591554), diagnostic commit 7c3644632e32fa554bf92173aa86d67d3d6ca962, using the unchanged exact ui.1 JAR. One physical wheel-up notch pulled one plain apple into the hovered chest stack: 8 → 9. The last matching player stack supplied it, 7 → 6; the earlier matching stack stayed five, the named stack stayed nine, and every unrelated player/chest slot stayed unchanged. All 35 owned items across seven exact component identities survived physical close and fresh reopen, matching the unchanged dedicated server.
