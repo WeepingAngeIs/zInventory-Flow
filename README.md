@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 ordinary inventory Sort OFF contrast
+
+The missing native Sort OFF control **passed on its first hosted attempt** in [run 47015973434](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47015973434), diagnostic commit 3ad99e0dc7f348b012f1e282ec7cf0ab5149de2f, using the unchanged exact ui.1 JAR. The enabled sort from run 46962422019 and held-cursor guard from run 46960065778 were retained without rerun. After physically turning Sort off through settings, one native middle-click on the identical unsorted inventory started zero operations and left all slots/components/cursor unchanged. Normal close/reopen preserved all 35 items across seven identities and protected hotbar/armor/offhand contents, with only vanilla's single crafting-stone return.
+
+[Artifact 15676383955](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47015973434/artifacts/15676383955) consolidates **149 original PNGs: four new and 145 retained**, with all 735 prior evidence files unchanged. [Exact JAR/hash, enabled/OFF comparison, cursor safeguard, original captures and scope](docs/NORMAL_SORT_OFF.md). No chest-wheel or Storage case was repeated, and no product change or rebuild was needed. Accessories and Anya Storage generic sorting remain unsupported/native; keep all four legacy mods, with no replacement clearance.
+
 ## Exact ui.1 full-destination chest wheel boundary
 
 One native no-room boundary **passed on its first hosted attempt** in [run 47005082562](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47005082562), diagnostic commit 517d1e070fe5794302e6bbcef555646b615f5543, using the unchanged exact ui.1 JAR. All 27 chest slots held existing apples, leaving no empty or compatible destination for the hovered two-stone player stack. One physical wheel-down notch reported `Wheel transfer: nothing to move`, with zero new operations or completed clicks. Every chest/player slot, component and empty cursor stayed unchanged through physical close and fresh reopen, matching the unchanged dedicated server: 35 items across seven identities and no drops.
