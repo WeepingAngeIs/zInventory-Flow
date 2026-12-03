@@ -1,5 +1,5 @@
-name: Inventory Flow ui.1 ordinary chest upward wheel transfer
-run-name: Exact ui.1 chest upward pull and component conservation
+name: Inventory Flow ui.1 full-destination chest wheel boundary
+run-name: Exact ui.1 chest no-room wheel safety and native refresh
 on:
   push:
     branches: ['inventory-flow/client-prototype-20261130']
@@ -31,7 +31,7 @@ jobs:
         id: fixtures
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/prepare_chest_wheel_up.py
+        run: python3 scripts/prepare_chest_wheel_full.py
       - name: Compile only the separate disposable regression driver
         id: driver
         run: gradle --no-daemon -p parity-harness classes
@@ -40,23 +40,23 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb xauth xdotool imagemagick libgl1-mesa-dri libglx-mesa0
-      - name: Native chest upward pull only
+      - name: Native chest no-room wheel boundary only
         id: candidate
         if: always() && steps.fixtures.conclusion == 'success' && steps.driver.conclusion == 'success' && steps.display.conclusion == 'success'
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           ALSOFT_DRIVERS: 'null'
           ORG_GRADLE_PROJECT_nativeDedicated: 'true'
-          ORG_GRADLE_PROJECT_chestWheelUp: 'true'
+          ORG_GRADLE_PROJECT_chestWheelFull: 'true'
         run: bash scripts/run_native_dedicated.sh
-      - name: Gate upward pull, unrelated slots and exact component conservation
+      - name: Gate unchanged source, destination, cursor and authoritative refresh
         if: always()
-        run: python3 scripts/summarize_chest_wheel_up.py
+        run: python3 scripts/summarize_chest_wheel_full.py
       - name: One consolidated original-evidence artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: inventory-flow-chest-wheel-up-${{ github.sha }}
+          name: inventory-flow-chest-wheel-full-${{ github.sha }}
           path: parity-evidence/
           if-no-files-found: warn
           retention-days: 30
