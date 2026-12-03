@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 consecutive ordinary inventory sort
+
+One new consecutive-sort sequence **passed on its first hosted attempt** in [run 47031826290](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47031826290), diagnostic commit 5cde2d3971cd9c7bd53db6ad9de2768c2a8824e2, using the unchanged exact ui.1 JAR. A first native middle-click was necessary setup: five occupied main slots consolidated to three through 12 server-confirmed clicks, conserving components and protected hotbar, armor, offhand and crafting. A second native middle-click after completion in the same open menu reported `Sorting main inventory: nothing to move`, with zero additional operations/clicks over 60 ticks and every slot, component, cursor and active menu state unchanged. Normal close/reopen preserved all 35 items across seven identities and matched the unchanged dedicated server.
+
+[Artifact 15684650138](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47031826290/artifacts/15684650138) consolidates **153 original PNGs: four new and 149 retained**, with all 774 prior evidence files unchanged. [Exact JAR/hash, two-click sequence, authoritative counts, original captures and limits](docs/NORMAL_SORT_REPEAT.md). The retained OFF/cursor, chest-wheel, Storage and Accessories checks were not repeated. No product change or rebuild was needed; this covers the completed-first-sort boundary only. Keep all four legacy mods; no replacement clearance.
+
 ## Exact ui.1 ordinary inventory Sort OFF contrast
 
 The missing native Sort OFF control **passed on its first hosted attempt** in [run 47015973434](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47015973434), diagnostic commit 3ad99e0dc7f348b012f1e282ec7cf0ab5149de2f, using the unchanged exact ui.1 JAR. The enabled sort from run 46962422019 and held-cursor guard from run 46960065778 were retained without rerun. After physically turning Sort off through settings, one native middle-click on the identical unsorted inventory started zero operations and left all slots/components/cursor unchanged. Normal close/reopen preserved all 35 items across seven identities and protected hotbar/armor/offhand contents, with only vanilla's single crafting-stone return.
