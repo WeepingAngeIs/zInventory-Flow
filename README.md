@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 per-screen chest wheel disable
+
+The missing native per-screen guard **passed on its first hosted attempt** in [run 47081828823](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47081828823), diagnostic da817b91d501200c543fa46aa0aade122d5572a0, with the unchanged exact ui.1 JAR. Native Screens → Chests / barrels → Items: off blocked one ordinary wheel-down notch while global Wheel stayed on: source eight and destination five stayed unchanged, with zero operations/clicks over 60 ticks. All 35 items across seven component identities, protected slots and the empty cursor survived close/reopen and matched the unchanged dedicated server.
+
+The exact enabled control from run 46997589912 was reused without rerun: identical layout and settings, source 8 → 7 and destination 5 → 6. [Artifact 15707435641](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47081828823/artifacts/15707435641) consolidates **162 original PNGs: five new and 157 retained**, with all 851 prior files unchanged. [Exact JAR/hash, native setting, comparison, originals and limits](docs/CHEST_WHEEL_SCREEN_OFF.md). The setting was physically restored; no product change or rebuild. Keep all four legacy mods; no replacement clearance.
+
 ## Exact ui.1 named-stack chest wheel transfer
 
 One missing component-bearing wheel case **passed on its first hosted attempt** in [run 47068656836](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47068656836), diagnostic commit ae713b11837f2e69c9e02a1db23a85c80ed307dd, with the unchanged exact ui.1 JAR. One native wheel-down notch moved one existing named apple: chest nine to eight, empty player main slot to one. Its full custom-name component survived; all unrelated chest/player slots, protected items and the empty cursor stayed unchanged. Normal close and fresh reopen conserved all 35 items across seven identities, matching the unchanged dedicated server.
