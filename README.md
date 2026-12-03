@@ -4,6 +4,12 @@ An original, standalone **client-only** inventory utility for **Minecraft 1.21.1
 
 **This is a test candidate, not approval to remove Mouse Tweaks, Mouse Tweaks x Accessories Fix, InvMove or InvMove Compats.** Keep Accessories and Anya Storage. Full-pack replacement parity is a separate acceptance gate.
 
+## Exact ui.1 named-stack chest wheel transfer
+
+One missing component-bearing wheel case **passed on its first hosted attempt** in [run 47068656836](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47068656836), diagnostic commit ae713b11837f2e69c9e02a1db23a85c80ed307dd, with the unchanged exact ui.1 JAR. One native wheel-down notch moved one existing named apple: chest nine to eight, empty player main slot to one. Its full custom-name component survived; all unrelated chest/player slots, protected items and the empty cursor stayed unchanged. Normal close and fresh reopen conserved all 35 items across seven identities, matching the unchanged dedicated server.
+
+[Artifact 15700152820](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47068656836/artifacts/15700152820) consolidates **157 original PNGs: four new and 153 retained**, with all 813 prior files unchanged. [Exact JAR/hash, native gesture, authoritative components, original captures and limits](docs/CHEST_WHEEL_NAMED.md). Passing plain-wheel, sorting, Accessories and Storage cases were not repeated. No product change or rebuild was needed; this proves one named stack transferring to an empty ordinary slot. Keep all four legacy mods; no replacement clearance.
+
 ## Exact ui.1 consecutive ordinary inventory sort
 
 One new consecutive-sort sequence **passed on its first hosted attempt** in [run 47031826290](https://github.com/WeepingAngeIs/zInventory-Flow/actions/runs/47031826290), diagnostic commit 5cde2d3971cd9c7bd53db6ad9de2768c2a8824e2, using the unchanged exact ui.1 JAR. A first native middle-click was necessary setup: five occupied main slots consolidated to three through 12 server-confirmed clicks, conserving components and protected hotbar, armor, offhand and crafting. A second native middle-click after completion in the same open menu reported `Sorting main inventory: nothing to move`, with zero additional operations/clicks over 60 ticks and every slot, component, cursor and active menu state unchanged. Normal close/reopen preserved all 35 items across seven identities and matched the unchanged dedicated server.
